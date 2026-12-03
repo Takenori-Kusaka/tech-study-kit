@@ -7,7 +7,7 @@
 | ファイル | 中身 |
 | --- | --- |
 | [research-thinking.md](research-thinking.md) | 新しい技術スタックへの向き合い方。読者の本当の問い、標準・製品・事故・権威の切り分け、情報源の重みづけ、書籍の選び方と使い方、日付 |
-| [guide-design.md](guide-design.md) | ガイドの設計思想。テックリーダーが何を必要とするか、構成の理由、根拠の行と発表者ノート、言葉の規則、3 回のフィードバックから学んだこと |
+| [guide-design.md](guide-design.md) | ガイドの設計思想。テックリーダーが何を必要とするか、構成の理由、根拠の行と発表者ノート、言葉の規則、3 回のフィードバックから学んだこと、読み手の側から書く 7 つ（辿れる出典、キーメッセージ、メリハリ、ペルソナのスキル、言い回し、ラベル、語の選び方） |
 | [casestudy-design.md](casestudy-design.md) | ケーススタディの設計。題材の選び方、共通の基準＋重点＋見送り、攻撃と正規の要求、除去実験、実機と模擬、決定的な実行、統計、信頼される結果の条件、失敗と直し方 |
 | [verification-guidelines.md](verification-guidelines.md) | 検証の原則。何をもって検証済みとするか、独立したレビュー、レビュー結果の再確認、測ると言うの区別、未検証の明示、件数の数え方、繰り返し出た誤りの型 |
 | [wsl-docker-knowhow.md](wsl-docker-knowhow.md) | この Windows 機で実験環境（WSL2＋Docker、OpenSearch、Keycloak、Postgres、GPU）を動かすノウハウ。つまずきと直し方、メモリとディスク |

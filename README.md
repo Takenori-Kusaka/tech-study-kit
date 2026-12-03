@@ -28,7 +28,7 @@ Claude Code で `/tech-study <調べたい技術スタック・テーマ>`（例
 ## 構成
 
 - [playbook/](playbook/) — 手順書（00 全体像 → 08 教訓）。**ここが正本**
-- [prompts/](prompts/) — サブエージェントに渡す指示の雛形（調査・ファクトチェック・列の自己レビュー・判定の点検・記事の執筆）
+- [prompts/](prompts/) — サブエージェントに渡す指示の雛形（調査・ファクトチェック・列の自己レビュー・判定の点検・記事の執筆・読み手のペルソナ）
 - [.claude/skills/tech-study/SKILL.md](.claude/skills/tech-study/SKILL.md) — `/tech-study` スキル（段階と関門、ヒアリングの進め方、brief・plan の型）
 - [CLAUDE.md](CLAUDE.md) — 作業ディレクトリとしての約束
 - [principles/](principles/) — ベースとなる考え方（調査・ガイドの設計・ケーススタディ・検証の指針・WSL と Docker のノウハウ・進め方）
