@@ -20,7 +20,7 @@ argument-hint: <調べたい技術スタック・テーマ（例：JWT トーク
 | 3. リポジトリ作成 | `playbook/01-scoping.md` の「新しいリポジトリを立ち上げる」どおり。brief・plan を `research/` に置いて最初のコミット | — |
 | 4. 書籍 | 書籍の候補を示し、ユーザーが購入（Claude in Chrome で購入ページの手前まで案内可。ログイン・支払いは本人）。PDF を受け取り対応表を作る | **購入はユーザー** |
 | 5. 調査 | 論点ごとにサブエージェントで並列調査（`prompts/research.md`）→ `research/notes/` | — |
-| 6. ガイド | **読み手のペルソナをスキルとして作る**（`prompts/reader-persona.md`。guide リポジトリの `.claude/skills/reader-<slug>-<読者像>/`）→ ペルソナに合わせて構成を確定 → デッキ → QA → 3 観点のファクトチェック（`prompts/factcheck.md`）とペルソナによる読者役の点検 → 反映 | ペルソナの確認、構成の確認（Part 一覧を見せる） |
+| 6. ガイド | **読み手のペルソナのスキルを用意する**（このキットの `.claude/skills/persona-<人物像>/`。テーマごとに作らず使い回す。既定は `persona-new-tech-lead`。無ければ `prompts/persona.md` の型で作る）→ ペルソナに合わせて構成を確定 → デッキ → QA → 3 観点のファクトチェック（`prompts/factcheck.md`）とペルソナによる読者役の点検 → 反映 | ペルソナの確認、構成の確認（Part 一覧を見せる） |
 | 7. ケーススタディ | 実験の仕組み（WSL の Docker、`principles/wsl-docker-knowhow.md`）→ N・B・BE と除去実験 → 結果 → スライド → ファクトチェック。一覧表を作るなら `playbook/06` | 題材ごとの重点と見送りの確認 |
 | 8. 公開 | GitHub（公開リポジトリ）、Pages、Docswell（ユーザーがログイン → Claude in Chrome でアップロード） | **公開の承認**（リポジトリごと・媒体ごと） |
 | 9. 記事 | publishing-hub でブランチ → 執筆 → 原稿ごとに別担当の査読 → PR | **PR のマージはユーザー** |
