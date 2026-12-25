@@ -1,0 +1,198 @@
+"""python -m unittest discover -s scripts/book-loop"""
+import contextlib, io, json, os, sys, tempfile, unittest
+from datetime import datetime, timedelta
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import loop
+
+T = lambda s: datetime.fromisoformat(s).replace(tzinfo=loop.JST)
+
+
+def write(path, obj):
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(json.dumps(obj) + '\n')
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        d = self.tmp.name
+        os.makedirs(os.path.join(d, 'rounds'))
+        q = {'settings': {'model': 'opus', 'stop_at_percent': 99, 'auto_merge': {}},
+             'books': [{'id': '00', 'title': 'x', 'slug': 'x', 'status': 'done'}, {'id': '01', 'title': 'a', 'slug': 'a', 'status': 'queued'},
+                       {'id': '02', 'title': 'b', 'slug': 'b', 'status': 'queued'}]}
+        for k, v in dict(KIT=d, QUEUE=os.path.join(d, 'rounds', 'queue.json'), DIR=os.path.join(d, '.loop'), STATE=os.path.join(d, '.loop', 'state.json'),
+                         LOG=os.path.join(d, '.loop', 'loop.log'), PROJECTS=os.path.join(d, 'projects'), USAGE=os.path.join(d, 'usage.json')).items():
+            p = mock.patch.object(loop, k, v)
+            p.start()
+            self.addCleanup(p.stop)
+        write(loop.QUEUE, q)
+        self.at('2026-12-30T12:00')
+        self.run_('resume')
+
+    def at(self, s):
+        self.t = T(s)
+        p = mock.patch.object(loop, 'now', lambda: self.t)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def run_(self, *argv, session='S1'):
+        out = io.StringIO()
+        with mock.patch.object(sys, 'argv', ['loop', argv[0], '--session', session, *argv[1:]]), contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            out.reconfigure = lambda **k: None
+            try:
+                loop.main()
+            except SystemExit as e:
+                return (0 if e.code in (0, None) else 1), out.getvalue() or str(e.code)
+
+    def transcript(self, session, entry, at):
+        d = os.path.join(loop.PROJECTS, 'p')
+        os.makedirs(d, exist_ok=True)
+        f = os.path.join(d, session + '.jsonl')
+        write(f, entry)
+        os.utime(f, (at.timestamp(),) * 2)
+
+    def gate(self):
+        return self.run_('gate')
+
+
+class Schedule(Base):
+    def test_week_starts_wednesday_noon(self):
+        self.assertEqual(loop.week_start(T('2026-12-30T11:59')), T('2026-12-23T12:00'))
+        self.assertEqual(loop.week_start(T('2026-12-30T12:00')), T('2026-12-30T12:00'))
+        self.assertEqual(loop.week_start(T('2027-01-05T09:00')), T('2026-12-30T12:00'))
+
+    def test_one_book_per_week_and_order(self):
+        self.assertEqual(self.gate()[0], 0)
+        self.assertIn('"id": "01"', self.run_('claim')[1])
+        for s in loop.STAGES:
+            self.run_('claim')
+            self.assertEqual(self.run_('done', s, '--note', 'ok')[0], 0)
+        self.assertIn('this week already', self.gate()[1])
+        self.at('2027-01-06T12:00')
+        self.assertEqual(self.gate(), (0, 'new book 02\n'))
+
+    def test_unfinished_book_continues_next_week(self):
+        self.run_('claim')
+        self.run_('yield', '--note', 'half')
+        self.at('2027-01-06T12:30')
+        self.assertIn('start 01 s01', self.gate()[1])
+
+    def test_pause_not_before_defer(self):
+        self.run_('pause')
+        self.assertEqual(self.gate()[0], 1)
+        self.run_('resume', '--not-before', '2026-12-31T12:00')
+        self.assertIn('not before', self.gate()[1])
+        self.at('2026-12-31T12:00')
+        self.run_('claim')
+        self.run_('defer', '--until', '2027-01-01T12:00', '--reason', 'zenn')
+        self.assertIn('deferred', self.gate()[1])
+        self.at('2027-01-01T12:01')
+        self.assertEqual(self.gate()[0], 0)
+
+
+class Liveness(Base):
+    def test_working_then_silent(self):
+        self.run_('claim')
+        self.transcript('S1', {'type': 'assistant'}, self.t + timedelta(minutes=50))
+        self.at('2026-12-30T13:00')
+        self.assertIn('working', self.gate()[1])
+        self.at('2026-12-30T13:20')
+        self.assertIn('resume 01', self.gate()[1])
+
+    def test_only_one_session_holds_the_stage(self):
+        self.run_('claim')
+        self.assertIn('"claimed": false', self.run_('claim', session='S2')[1])
+        self.at('2026-12-30T13:00')
+        self.assertEqual(self.run_('claim', session='S2')[0], 0)
+        self.assertIn('does not hold', self.run_('done', 's01-claims', '--note', 'late')[1])
+
+    def test_busy_is_capped(self):
+        self.run_('claim')
+        self.run_('busy', '--until', '2027-01-09T00:00', '--reason', 'run')
+        self.at('2026-12-30T17:30')
+        self.assertIn('long run', self.gate()[1])
+        self.at('2026-12-30T18:30')
+        self.assertEqual(self.gate()[0], 0)
+
+    def test_usage_limit_waits_and_is_not_a_failure(self):
+        self.run_('claim')
+        reset = T('2026-12-30T17:00')
+        self.transcript('S1', {'type': 'assistant', 'apiError': 'usage_limit_reached',
+                               'apiErrorParams': {'rate_limit_info': {'resetsAt': int(reset.timestamp())}}}, self.t)
+        self.at('2026-12-30T17:20')
+        self.assertIn('usage limit', self.gate()[1])
+        self.at('2026-12-30T17:31')
+        self.assertEqual(self.gate()[0], 0)
+        self.assertIn('"attempt": 1', self.run_('claim', session='S2')[1])
+
+    def test_orca_reading(self):
+        pts = lambda n: {'points': [[0, n, int(T('2027-01-06T12:00').timestamp())]]}
+        write(loop.USAGE, {'series': {'local|claude|default|weekly': pts(99), 'local|claude|default|fableWeekly': pts(10)}})
+        self.assertIn('weekly 99%', self.gate()[1])
+        write(loop.USAGE, {'series': {'local|claude|default|weekly': pts(50), 'local|claude|default|fableWeekly': pts(100)}})
+        self.assertEqual(self.gate()[0], 0)
+
+
+class Stops(Base):
+    def test_repeated_stops_diagnose_then_block(self):
+        for i in range(1, 7):
+            self.at(f'2026-12-30T{11 + i}:00')
+            out = self.run_('claim', session=f'S{i}')[1]
+            self.assertIn('"mode": "%s"' % ('diagnose' if i >= 5 else 'work'), out)
+        self.at('2026-12-30T19:00')
+        self.assertIn('BLOCK', self.gate()[1])
+        self.assertIn('blocked', self.gate()[1])
+        self.run_('resume')
+        self.assertEqual(self.gate()[0], 0)
+
+    def test_sessions_that_never_claim(self):
+        for _ in range(4):
+            self.assertEqual(self.gate()[0], 0)
+        self.assertIn('never claim', self.gate()[1])
+
+    def test_question_hook_only_for_the_unattended_session(self):
+        self.run_('claim')
+        for sid, denied in (('S1', True), ('other', False)):
+            fake = mock.Mock(buffer=io.BytesIO(json.dumps({'session_id': sid}).encode()))
+            with mock.patch.object(sys, 'stdin', fake):
+                self.assertEqual('deny' in self.run_('hook-ask')[1], denied)
+
+
+class Docswell(Base):
+    def test_collect_and_mark(self):
+        self.run_('claim')
+        f = os.path.join(self.tmp.name, 'item.json')
+        item = dict(repo='x-guide', pdf='slides/x.pdf', title='t', description='d', tags=['a'], web_url='https://e/x', articles=['x-guide'])
+        write(f, {**item, 'web_url': ''})
+        self.assertIn('missing: web_url', self.run_('docswell', '--add', f)[1])
+        write(f, item)
+        self.run_('docswell', '--add', f)
+        self.assertEqual(self.run_('docswell', '--add', f)[1].count('waiting'), 1)
+        self.assertEqual(self.run_('docswell', '--uploaded', '0', '--url', 'x')[0], 1)
+        self.assertIn('0 uploaded', self.run_('docswell', '--uploaded', '0', '--url', 'https://www.docswell.com/s/6174/ZN7D3V')[1])
+
+
+class Merge(unittest.TestCase):
+    PR = dict(state='OPEN', isDraft=False, isCrossRepository=False, baseRefName='main', headRefName='feat/book-ops-x', mergeable='MERGEABLE',
+              statusCheckRollup=[{'name': 'validate', 'conclusion': 'SUCCESS'}])
+    FILES = ['articles/ops-x-guide.md', 'articles/ops-x-guide.review.yaml', 'platforms/note/public/ops-x-guide.md', 'social/posts/ops-x-2027-01.yaml',
+             'images/ops-x/a.png', 'docs/records/reviews/zenn--ops-x-guide/ab12.json', 'lint/policies/review.json']
+
+    def test_good(self):
+        self.assertEqual(loop.merge_problems(self.PR, self.FILES, 'ops-x', True), [])
+
+    def test_refused(self):
+        bad = [({'headRefName': 'feat/other'}, self.FILES, True), ({'isCrossRepository': True}, self.FILES, True), ({'isDraft': True}, self.FILES, True),
+               ({'statusCheckRollup': []}, self.FILES, True), ({'statusCheckRollup': [{'name': 'validate', 'conclusion': 'FAILURE'}]}, self.FILES, True),
+               ({'mergeable': 'UNKNOWN'}, self.FILES, True), ({}, self.FILES, False), ({}, [], True)]
+        bad += [({}, self.FILES + [f], True) for f in ('AGENTS.md', '.github/workflows/validate.yml', 'articles/jwt-claims-design-guide.md',
+                                                       'scripts/x.mjs', 'images/ops-x/../../AGENTS.md')]
+        for change, files, rule in bad:
+            self.assertTrue(loop.merge_problems({**self.PR, **change}, files, 'ops-x', rule), (change, files[-1:], rule))
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -25,6 +25,10 @@ Claude Code で `/tech-study <調べたい技術スタック・テーマ>`（例
 2. 下調べのうえで計画（Part 構成、ケーススタディの題材と測り方、書籍、公開先）を `plan.md` にまとめ、承認する
 3. キットの隣に `<slug>-guide` と `<slug>-casestudy` が作られ、調査 → ガイド → ケーススタディ → レビュー → 公開（GitHub・Pages・Docswell）→ 記事（publishing-hub）→ Teams の共有文、と進む。公開・購入・ログイン・マージはその都度ユーザーが承認・操作する
 
+## 書籍の回（週に 1 冊、無人）
+
+`books/` の本を 1 冊ずつ問い直し、最新の技術で実測し、ガイドと記事にして公開するところまでを、Orca の定期実行で進める。計画は [playbook/09](playbook/09-book-rounds.md)、動かし方は [rounds/](rounds/README.md)。
+
 ## 構成
 
 - [playbook/](playbook/) — 手順書（00 全体像 → 08 教訓）。**ここが正本**

@@ -28,8 +28,8 @@
 - パスワード・支払い・ログインはユーザー本人が行う。Claude は購入ページの手前まで案内する。
 - 書籍の PDF と抽出した本文は公開しない（`.gitignore` の `research/books/`）。公開するのは書名・章節・ページと要約だけ。
 - 公開物に手元のパス（`C:\Users\...`）を書かない。公開前に `grep -ri "users\|gmail\|BEGIN .*PRIVATE"` で確かめる。
-- 外向きの行為（リポジトリの公開、Docswell、記事の公開）は、その都度ユーザーに確認する。
-- publishing-hub は `main` に push しない。ブランチ → PR → ユーザーがマージ。
+- 外向きの行為（リポジトリの公開、Docswell、記事の公開）は、その都度ユーザーに確認する（無人の書籍の回は [09](09-book-rounds.md) の「公開の条件」に替える）。
+- publishing-hub は `main` に push しない。ブランチ → PR → ユーザーがマージ（書籍の回は `loop.py merge`）。
 - コミットの末尾に `Co-Authored-By: <モデル名> <noreply@anthropic.com>`。
 - 生成 AI の利用を開示する（README の末尾、記事の冒頭）。
 

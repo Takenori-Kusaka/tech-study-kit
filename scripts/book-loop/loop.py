@@ -1,0 +1,510 @@
+"""Book rounds: decides when the next stage may start, and records who is working on what.
+
+Standard library only. The gate runs as an Orca automation precheck and never calls a model.
+
+  gate        exit 0 = start a session now, 1 = nothing to do (the reason is logged)
+  claim       the session takes the current stage; prints the assignment as JSON
+  done        the stage is complete; moves to the next stage or closes the book
+  yield       the stage needs another session; progress was saved
+  busy        keep the claim alive until a time (a long run with a silent transcript)
+  defer       do not start anything before a time (e.g. waiting for a published page)
+  human       add / clear an item only the owner can do
+  block       stop until the owner resumes
+  pause / resume / status
+  merge       check an article pull request against the rules, then merge it
+  docswell    collect slides for the next batch upload (needs the owner's login), list them, or mark one as done
+  hook-ask    PreToolUse hook: refuses AskUserQuestion in a claimed (unattended) session
+"""
+import argparse, contextlib, glob, json, os, re, subprocess, sys, time
+from datetime import datetime, timedelta, timezone
+
+KIT = os.environ.get('BOOK_LOOP_KIT') or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+QUEUE = os.path.join(KIT, 'rounds', 'queue.json')
+DIR = os.path.join(KIT, '.loop')
+STATE = os.path.join(DIR, 'state.json')
+LOG = os.path.join(DIR, 'loop.log')
+PROJECTS = os.environ.get('BOOK_LOOP_PROJECTS') or os.path.expanduser('~/.claude/projects')
+USAGE = os.environ.get('BOOK_LOOP_USAGE') or os.path.join(os.environ.get('APPDATA', ''), 'orca', 'orca-usage-readings.json')
+JST = timezone(timedelta(hours=9))
+IDLE = timedelta(minutes=25)        # a transcript silent for longer than this is not working
+AFTER_RESET = timedelta(minutes=30)  # Claude Code may continue by itself after a reset
+MAX_ATTEMPTS = 5                     # the fifth attempt diagnoses instead of repeating
+MAX_LAUNCHES = 4                     # launches in a row that never claimed
+
+STAGES = ['s01-claims', 's02-research', 's03-plan', 's04-bench', 's05-measure', 's06-guide', 's07-guide-review',
+          's08-casestudy-deck', 's09-publish', 's10-article', 's11-article-review', 's12-merge', 's13-feedback']
+
+
+def now():
+    v = os.environ.get('BOOK_LOOP_NOW')
+    return parse(v) if v else datetime.now(JST)
+
+
+def parse(s):
+    d = datetime.fromisoformat(s)
+    return d if d.tzinfo else d.replace(tzinfo=JST)
+
+
+def stamp(d=None):
+    return (d or now()).astimezone(JST).isoformat(timespec='minutes')
+
+
+def week_start(d):
+    """The latest Wednesday 12:00 JST, when the weekly limit resets."""
+    d = d.astimezone(JST)
+    w = (d - timedelta(days=(d.weekday() - 2) % 7)).replace(hour=12, minute=0, second=0, microsecond=0)
+    return w if w <= d else w - timedelta(days=7)
+
+
+def read_json(path):
+    with open(path, encoding='utf-8') as f:
+        return json.load(f)
+
+
+def load_queue():
+    return read_json(QUEUE)
+
+
+def empty():
+    return {'paused': True, 'not_before': None, 'book': None, 'stage': None, 'last_book_started': None, 'attempts': 0,
+            'launches': 0, 'defer_until': None, 'blocked': None, 'active': None, 'finished': [], 'human': [], 'history': []}
+
+
+def load():
+    if not os.path.exists(STATE):
+        return empty()
+    with open(STATE, encoding='utf-8') as f:
+        return {**empty(), **json.load(f)}
+
+
+def save(st):
+    tmp = STATE + '.tmp'
+    with open(tmp, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(st, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, STATE)
+
+
+def log(msg):
+    os.makedirs(DIR, exist_ok=True)
+    with open(LOG, 'a', encoding='utf-8', newline='\n') as f:
+        f.write(f'{stamp()} {msg}\n')
+
+
+@contextlib.contextmanager
+def locked():
+    os.makedirs(DIR, exist_ok=True)
+    path = os.path.join(DIR, 'lock')
+    for _ in range(100):
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL)
+            break
+        except (FileExistsError, PermissionError):
+            with contextlib.suppress(OSError):
+                if time.time() - os.path.getmtime(path) > 60:
+                    os.remove(path)
+            time.sleep(0.1)
+    else:
+        sys.exit('state is locked')
+    try:
+        yield
+    finally:
+        os.close(fd)
+        with contextlib.suppress(OSError):
+            os.remove(path)
+
+
+def transcripts(sid):
+    base = glob.glob(os.path.join(PROJECTS, '*', sid + '.jsonl'))
+    return base, base + glob.glob(os.path.join(PROJECTS, '*', sid, '**', '*.jsonl'), recursive=True)
+
+
+def last_activity(active):
+    times = [parse(active['claimed_at'])]
+    for p in transcripts(active['session'])[1]:
+        with contextlib.suppress(OSError):
+            times.append(datetime.fromtimestamp(os.path.getmtime(p), JST))
+    return max(times)
+
+
+def limit_reset(active):
+    """Reset time if the last turn of the session ended at a usage limit, else None."""
+    for p in transcripts(active['session'])[0]:
+        with open(p, 'rb') as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 400_000))
+            lines = f.read().decode('utf-8', 'replace').splitlines()
+        for line in reversed(lines):
+            try:
+                o = json.loads(line)
+            except ValueError:
+                continue
+            if o.get('type') not in ('user', 'assistant') or o.get('isSidechain'):
+                continue
+            if o.get('apiError') != 'usage_limit_reached':
+                return None
+            at = ((o.get('apiErrorParams') or {}).get('rate_limit_info') or {}).get('resetsAt')
+            return datetime.fromtimestamp(at, JST) if at else None
+    return None
+
+
+def usage_full(model, limit):
+    """Weekly use from the readings Orca keeps. Unknown counts as not full: the transcript check still applies."""
+    try:
+        with open(USAGE, encoding='utf-8') as f:
+            series = json.load(f)['series']
+    except (OSError, ValueError, KeyError):
+        return None
+    names = ['weekly'] + (['fableWeekly'] if 'fable' in model else [])
+    for n in names:
+        pts = (series.get('local|claude|default|' + n) or {}).get('points') or []
+        if pts:
+            _, pct, reset = pts[-1]
+            if pct >= limit and datetime.fromtimestamp(reset, JST) > now():
+                return f'{n} {pct}%, resets {stamp(datetime.fromtimestamp(reset, JST))}'
+    return None
+
+
+def next_book(st, q):
+    done = {f['id'] for f in st['finished']}
+    return next((b for b in q['books'] if b['status'] == 'queued' and b['id'] not in done), None)
+
+
+def decide(st, q):
+    """Return (start?, reason)."""
+    t = now()
+    if st['paused']:
+        return False, 'paused'
+    if st['blocked']:
+        return False, 'blocked: ' + st['blocked']
+    if st['not_before'] and t < parse(st['not_before']):
+        return False, 'not before ' + st['not_before']
+    if st['defer_until'] and t < parse(st['defer_until']):
+        return False, 'deferred until ' + st['defer_until']
+    a = st['active']
+    if a:
+        if a.get('busy_until') and t < parse(a['busy_until']):
+            return False, 'working (long run) until ' + a['busy_until']
+        if t - last_activity(a) < IDLE:
+            return False, f"working: {st['book']} {st['stage']}"
+        reset = limit_reset(a)
+        if reset and t < reset + AFTER_RESET:
+            return False, 'usage limit, resets ' + stamp(reset)
+    full = usage_full(q['settings']['model'], q['settings']['stop_at_percent'])
+    if full:
+        return False, 'usage limit: ' + full
+    if st['launches'] >= MAX_LAUNCHES:
+        return False, 'BLOCK sessions start but never claim a stage'
+    if st['book']:
+        if st['attempts'] > MAX_ATTEMPTS:
+            return False, f"BLOCK {st['book']} {st['stage']} stopped {st['attempts']} times"
+        return True, f"{'resume' if a else 'start'} {st['book']} {st['stage']}"
+    b = next_book(st, q)
+    if not b:
+        return False, 'no book left'
+    if st['last_book_started'] and parse(st['last_book_started']) >= week_start(t):
+        return False, 'this week already had its book; next one after the Wednesday reset'
+    return True, 'new book ' + b['id']
+
+
+def cmd_gate(a):
+    with locked():
+        st, q = load(), load_queue()
+        ok, why = decide(st, q)
+        if why.startswith('BLOCK '):
+            st['blocked'] = why[6:]
+            st['human'].append({'at': stamp(), 'what': 'ループが止まった: ' + why[6:]})
+            save(st)
+        elif ok and not a.dry_run:
+            st['launches'] += 1
+            save(st)
+    log(f"gate {'START' if ok else 'skip'}: {why}")
+    print(why)
+    return 0 if ok else 1
+
+
+def session_id(a):
+    sid = a.session or os.environ.get('CLAUDE_CODE_SESSION_ID')
+    if not sid:
+        sys.exit('no session id')
+    return sid
+
+
+def cmd_claim(a):
+    sid = session_id(a)
+    with locked():
+        st, q = load(), load_queue()
+        cur = st['active']
+        if not (cur and cur['session'] == sid):
+            ok, why = decide(st, q)
+            if not ok:
+                print(json.dumps({'claimed': False, 'reason': why}, ensure_ascii=False))
+                return 1
+            if not st['book']:
+                st.update(book=next_book(st, q)['id'], stage=STAGES[0], attempts=0, last_book_started=stamp())
+            if cur is None or not limit_reset(cur):
+                st['attempts'] += 1
+            st['active'] = {'session': sid, 'claimed_at': stamp()}
+            st.update(launches=0, defer_until=None)
+            save(st)
+    book = next(b for b in q['books'] if b['id'] == st['book'])
+    log(f"claim {st['book']} {st['stage']} attempt {st['attempts']} by {sid[:8]}")
+    print(json.dumps({'claimed': True, 'mode': 'diagnose' if st['attempts'] >= MAX_ATTEMPTS else 'work', 'stage': st['stage'],
+                      'attempt': st['attempts'], 'kit': KIT.replace('\\', '/'), 'book': book, 'settings': q['settings'],
+                      'human': st['human']}, ensure_ascii=False, indent=1))
+    return 0
+
+
+def owned(a):
+    st = load()
+    if not st['active'] or st['active']['session'] != session_id(a):
+        sys.exit('this session does not hold the stage; stop working and end the turn')
+    return st
+
+
+def cmd_done(a):
+    with locked():
+        st = owned(a)
+        if a.stage != st['stage']:
+            sys.exit(f"current stage is {st['stage']}")
+        st['history'].append({'book': st['book'], 'stage': st['stage'], 'at': stamp(), 'attempts': st['attempts'], 'note': a.note})
+        i = STAGES.index(st['stage']) + 1
+        if i < len(STAGES):
+            st['stage'] = STAGES[i]
+        else:
+            st['finished'].append({'id': st['book'], 'at': stamp()})
+            st.update(book=None, stage=None)
+        st.update(active=None, attempts=0)
+        save(st)
+    log(f'done {a.stage}: {a.note}')
+    print('next:', st['stage'] or 'book closed')
+    return 0
+
+
+def cmd_yield(a):
+    with locked():
+        st = owned(a)
+        st.update(active=None, attempts=0)
+        save(st)
+    log('yield: ' + a.note)
+    return 0
+
+
+def cmd_busy(a):
+    until = min(parse(a.until), now() + timedelta(hours=6))
+    with locked():
+        st = owned(a)
+        st['active']['busy_until'] = stamp(until)
+        save(st)
+    log(f'busy until {stamp(until)}: {a.reason}')
+    return 0
+
+
+def cmd_defer(a):
+    with locked():
+        st = owned(a)
+        st.update(defer_until=stamp(parse(a.until)), active=None, attempts=0)
+        save(st)
+    log(f'defer until {a.until}: {a.reason}')
+    return 0
+
+
+def cmd_human(a):
+    with locked():
+        st = load()
+        if a.clear is not None:
+            st['human'].pop(a.clear)
+        elif a.add:
+            st['human'].append({'at': stamp(), 'what': a.add})
+        save(st)
+    for i, h in enumerate(st['human']):
+        print(i, h['at'], h['what'])
+    return 0
+
+
+def cmd_docswell(a):
+    path = os.path.join(KIT, 'rounds', 'docswell.json')
+    with locked():
+        items = read_json(path) if os.path.exists(path) else []
+        if a.add:
+            st = owned(a)
+            with open(a.add, encoding='utf-8') as f:
+                item = json.load(f)
+            missing = [k for k in ('repo', 'pdf', 'title', 'description', 'tags', 'web_url', 'articles') if not item.get(k)]
+            if missing:
+                sys.exit('missing: ' + ', '.join(missing))
+            items = [i for i in items if (i['repo'], i['pdf']) != (item['repo'], item['pdf'])]
+            items.append({**item, 'book': st['book'], 'added': stamp(), 'docswell_url': item.get('docswell_url'), 'status': 'waiting'})
+        elif a.uploaded is not None:
+            if not re.fullmatch(r'https://www\.docswell\.com/s/[\w-]+/[\w-]+', a.url or ''):
+                sys.exit('give the public Docswell address with --url')
+            items[a.uploaded].update(status='uploaded', docswell_url=a.url, uploaded=stamp())
+        if a.add or a.uploaded is not None:
+            with open(path, 'w', encoding='utf-8', newline='\n') as f:
+                json.dump(items, f, ensure_ascii=False, indent=1)
+    for i, x in enumerate(items):
+        print(i, x['status'], x['repo'], x['pdf'], x['title'], x['docswell_url'] or '')
+    return 0
+
+
+def cmd_block(a):
+    with locked():
+        st = owned(a)
+        st.update(blocked=a.reason, active=None)
+        st['human'].append({'at': stamp(), 'what': '止めた: ' + a.reason})
+        save(st)
+    log('block: ' + a.reason)
+    return 0
+
+
+def cmd_pause(a):
+    with locked():
+        st = load()
+        st['paused'] = True
+        save(st)
+    log('paused')
+    return 0
+
+
+def cmd_resume(a):
+    with locked():
+        st = load()
+        st.update(paused=False, blocked=None, launches=0, attempts=0)
+        if a.not_before:
+            st['not_before'] = stamp(parse(a.not_before))
+        save(st)
+    log(f"resumed (not before {st['not_before']})")
+    return 0
+
+
+def cmd_status(a):
+    st, q = load(), load_queue()
+    ok, why = decide(st, q)
+    done = {f['id'] for f in st['finished']}
+    left = [b for b in q['books'] if b['status'] == 'queued' and b['id'] not in done]
+    print(f"いま: {st['book'] or '(本なし)'} {st['stage'] or ''} / 判定: {'開始できる' if ok else '待ち'} ({why})")
+    print(f"完了 {len(done)} 冊 / 残り {len(left)} 冊 / 次: {left[0]['title'] if left else 'なし'}")
+    for h in st['history'][-5:]:
+        print(f"  済 {h['at']} {h['book']} {h['stage']} — {h['note']}")
+    path = os.path.join(KIT, 'rounds', 'docswell.json')
+    waiting = [x for x in read_json(path) if x['status'] == 'waiting'] if os.path.exists(path) else []
+    print(f'  Docswell のまとめ公開を待つスライド: {len(waiting)} 件')
+    for i, h in enumerate(st['human']):
+        print(f"  人の作業 {i}: {h['what']}")
+    return 0
+
+
+# --- merge -----------------------------------------------------------------------------------------------------
+
+MARKER = 'book-study-auto-merge'  # the rule must exist in AGENTS.md on main before anything is merged
+
+
+def allowed(path, slug):
+    s = re.escape(slug)
+    return '..' not in path and any(re.fullmatch(p, path) for p in (
+        rf'articles/{s}[\w.-]*', rf'platforms/(note|qiita)/public/{s}[\w.-]*', rf'social/posts/{s}[\w.-]*',
+        rf'images/(slides/)?{s}[\w-]*/[\w./-]+', rf'images/social-cards/{s}[\w./-]*', rf'docs/records/reviews/[a-z]+--{s}[\w-]*/[\w.-]+',
+        rf'lint/(terms|claims)/{s}[\w-]*\.(yaml|json)', r'lint/policies/review\.json'))
+
+
+def merge_problems(pr, files, slug, rule_on_main):
+    out = []
+    if not rule_on_main:
+        out.append('the auto-merge rule is not in AGENTS.md on main yet')
+    if pr['state'] != 'OPEN' or pr['isDraft']:
+        out.append('not an open, ready pull request')
+    if pr['isCrossRepository'] or pr['baseRefName'] != 'main':
+        out.append('wrong source or base')
+    if not re.fullmatch(rf'feat/book-{re.escape(slug)}[\w-]*', pr['headRefName']):
+        out.append('branch does not belong to the current book: ' + pr['headRefName'])
+    if pr['mergeable'] != 'MERGEABLE':
+        out.append('mergeable: ' + pr['mergeable'])
+    checks = pr['statusCheckRollup'] or []
+    bad = [c.get('name') or c.get('context') for c in checks if (c.get('conclusion') or c.get('state')) not in ('SUCCESS', 'SKIPPED', 'NEUTRAL')]
+    if not any((c.get('name') == 'validate' and c.get('conclusion') == 'SUCCESS') for c in checks):
+        out.append('the validate check has not passed')
+    if bad:
+        out.append('checks not green: ' + ', '.join(map(str, bad)))
+    extra = [f for f in files if not allowed(f, slug)]
+    if extra:
+        out.append('files outside this book: ' + ', '.join(extra[:8]))
+    if not files:
+        out.append('no changed files')
+    return out
+
+
+def run(*cmd, cwd=None):
+    r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding='utf-8')
+    if r.returncode:
+        sys.exit(f"{' '.join(cmd[:4])}: {r.stderr.strip()}")
+    return r.stdout
+
+
+def cmd_merge(a):
+    st, q = owned(a), load_queue()
+    if st['stage'] != 's12-merge' or not q['settings']['auto_merge'].get('publishing-hub'):
+        sys.exit('auto merge is not allowed here')
+    slug = next(b['slug'] for b in q['books'] if b['id'] == st['book'])
+    repo = q['settings']['publishing_hub_repo']
+    hub = q['settings']['publishing_hub_path']
+    fields = 'state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid,mergeable,statusCheckRollup'
+    pr = json.loads(run('gh', 'pr', 'view', str(a.pr), '-R', repo, '--json', fields))
+    files = run('gh', 'api', '--paginate', f'repos/{repo}/pulls/{a.pr}/files', '--jq', '.[] | .filename, (.previous_filename // empty)').split()
+    run('git', 'fetch', '-q', 'origin', 'main', cwd=hub)
+    problems = merge_problems(pr, files, slug, MARKER in run('git', 'show', 'origin/main:AGENTS.md', cwd=hub))
+    if problems:
+        print('NOT MERGED\n- ' + '\n- '.join(problems))
+        return 1
+    if a.dry_run:
+        print('would merge')
+        return 0
+    run('gh', 'pr', 'merge', str(a.pr), '-R', repo, '--merge', '--match-head-commit', pr['headRefOid'])
+    log(f'merged PR {a.pr} at {pr["headRefOid"][:8]}')
+    print('merged')
+    return 0
+
+
+def cmd_hook_ask(a):
+    event = json.loads(sys.stdin.buffer.read().decode('utf-8') or '{}')
+    active = load()['active']
+    if active and active['session'] == event.get('session_id'):
+        print(json.dumps({'hookSpecificOutput': {
+            'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
+            'permissionDecisionReason': '無人の回なので、質問には誰も答えません。playbook/10-unattended-defaults.md の既定で決め、'
+            'ガイドのリポジトリの research/decisions.md に「決めたこと・理由・見直す条件」を書いて続けてください。'
+            '人にしかできないことは loop.py human --add に登録し、その部分を飛ばして進めてください。'}}, ensure_ascii=True))
+    return 0
+
+
+def main():
+    for s in (sys.stdout, sys.stderr):
+        s.reconfigure(encoding='utf-8')
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest='cmd', required=True)
+
+    def add(name, fn, *args):
+        s = sub.add_parser(name)
+        s.set_defaults(fn=fn)
+        s.add_argument('--session')
+        for names, kw in args:
+            s.add_argument(*names, **kw)
+    req = {'required': True}
+    add('gate', cmd_gate, (['--dry-run'], {'action': 'store_true'}))
+    add('claim', cmd_claim)
+    add('done', cmd_done, (['stage'], {'choices': STAGES}), (['--note'], req))
+    add('yield', cmd_yield, (['--note'], req))
+    add('busy', cmd_busy, (['--until'], req), (['--reason'], req))
+    add('defer', cmd_defer, (['--until'], req), (['--reason'], req))
+    add('human', cmd_human, (['--add'], {}), (['--clear'], {'type': int}))
+    add('docswell', cmd_docswell, (['--add'], {'metavar': 'ITEM.json'}), (['--uploaded'], {'type': int}), (['--url'], {}))
+    add('block', cmd_block, (['--reason'], req))
+    add('pause', cmd_pause)
+    add('resume', cmd_resume, (['--not-before'], {}))
+    add('status', cmd_status)
+    add('merge', cmd_merge, (['--pr'], {'type': int, 'required': True}), (['--dry-run'], {'action': 'store_true'}))
+    add('hook-ask', cmd_hook_ask)
+    a = p.parse_args()
+    sys.exit(a.fn(a))
+
+
+if __name__ == '__main__':
+    main()
