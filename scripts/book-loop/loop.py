@@ -29,6 +29,7 @@ JST = timezone(timedelta(hours=9))
 IDLE = timedelta(minutes=25)        # a transcript silent for longer than this is not working
 AFTER_RESET = timedelta(minutes=30)  # Claude Code may continue by itself after a reset
 MAX_ATTEMPTS = 5                     # the fifth attempt diagnoses instead of repeating
+KEEP_TERMINALS = 3                   # finished sessions left open to read; each one holds memory
 MAX_LAUNCHES = 4                     # launches in a row that never claimed
 
 STAGES = ['s01-claims', 's02-research', 's03-plan', 's04-bench', 's05-measure', 's06-guide', 's07-guide-review',
@@ -67,7 +68,7 @@ def load_queue():
 
 def empty():
     return {'paused': True, 'not_before': None, 'book': None, 'stage': None, 'last_book_started': None, 'attempts': 0,
-            'launches': 0, 'defer_until': None, 'blocked': None, 'active': None, 'finished': [], 'human': [], 'history': []}
+            'launches': 0, 'defer_until': None, 'blocked': None, 'active': None, 'finished': [], 'human': [], 'history': [], 'terminals': []}
 
 
 def load():
@@ -222,6 +223,13 @@ def cmd_gate(a):
     return 0 if ok else 1
 
 
+def close_terminals(handles):
+    for h in handles:
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            subprocess.run(['orca', 'terminal', 'close', '--terminal', h, '--tab'], capture_output=True, timeout=20, shell=os.name == 'nt')
+            log('closed finished terminal ' + h)
+
+
 def session_id(a):
     sid = a.session or os.environ.get('CLAUDE_CODE_SESSION_ID')
     if not sid:
@@ -230,7 +238,7 @@ def session_id(a):
 
 
 def cmd_claim(a):
-    sid = session_id(a)
+    sid, handle, old = session_id(a), os.environ.get('ORCA_TERMINAL_HANDLE'), []
     with locked():
         st, q = load(), load_queue()
         cur = st['active']
@@ -245,7 +253,11 @@ def cmd_claim(a):
                 st['attempts'] += 1
             st['active'] = {'session': sid, 'claimed_at': stamp()}
             st.update(launches=0, defer_until=None)
+            if handle and re.fullmatch(r'[\w-]+', handle):
+                terminals = [h for h in st['terminals'] if h != handle] + [handle]
+                old, st['terminals'] = terminals[:-KEEP_TERMINALS - 1], terminals[-KEEP_TERMINALS - 1:]
             save(st)
+    close_terminals(old)
     book = next(b for b in q['books'] if b['id'] == st['book'])
     log(f"claim {st['book']} {st['stage']} attempt {st['attempts']} by {sid[:8]}")
     print(json.dumps({'claimed': True, 'mode': 'diagnose' if st['attempts'] >= MAX_ATTEMPTS else 'work', 'stage': st['stage'],

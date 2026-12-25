@@ -29,6 +29,7 @@ class Base(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
         write(loop.QUEUE, q)
+        os.environ.pop('ORCA_TERMINAL_HANDLE', None)
         self.at('2026-12-30T12:00')
         self.run_('resume')
 
@@ -152,6 +153,15 @@ class Stops(Base):
         for _ in range(4):
             self.assertEqual(self.gate()[0], 0)
         self.assertIn('never claim', self.gate()[1])
+
+    def test_old_terminals_are_closed(self):
+        closed = []
+        with mock.patch.object(loop, 'close_terminals', closed.extend):
+            for i in range(6):
+                with mock.patch.dict(os.environ, {'ORCA_TERMINAL_HANDLE': f'term_{i}'}):
+                    self.run_('claim', session=f'S{i}')
+                self.run_('yield', '--note', 'x', session=f'S{i}')
+        self.assertEqual(closed, ['term_0', 'term_1'])
 
     def test_question_hook_only_for_the_unattended_session(self):
         self.run_('claim')

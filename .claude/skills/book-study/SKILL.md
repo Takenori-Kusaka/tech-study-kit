@@ -53,5 +53,6 @@ argument-hint: auto | status | pause | resume | docswell
 
 - publishing-hub の本体のフォルダはほかの作業と共用なので触らない。`git worktree add E:/Github/publishing-hub-book origin/main -b feat/book-<slug>` で分け、終わったら外す
 - 原稿・画像・SNS・査読の記録の名前は、全部 `<slug>` で始める（`articles/<slug>-guide.md`、`images/<slug>/`、`social/posts/<slug>-<年月>.yaml`）。`loop.py merge` は、ほかの名前のファイルがあるとマージしない
+- 手元の `npm run check` の `review` の段は、公開済みのほかの記事の R3（正本との引用のずれ）でも不合格になる（2026-12-26 時点で 5 本 21 件）。見るのは自分の `<slug>` の行だけで、それが 0 で、CI の `validate` が緑ならよい。ほかの記事は直さない
 - Zenn のスラッグは使い回せない。同じ名前の記事が過去に無いことを確かめる
 - マージは `loop.py merge --pr <番号>` だけ。断られたら理由を直す。直せないものは PR を開いたまま `human` に登録し、`loop.py block`
