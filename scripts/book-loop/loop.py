@@ -5,6 +5,7 @@ Standard library only. The gate runs as an Orca automation precheck and never ca
   gate        exit 0 = start a session now, 1 = nothing to do (the reason is logged)
   claim       the session takes the current stage; prints the assignment as JSON
   done        the stage is complete; moves to the next stage or closes the book
+  approve     the user has reviewed a book marked review_before_publish; publishing may start
   yield       the stage needs another session; progress was saved
   busy        keep the claim alive until a time (a long run with a silent transcript)
   defer       do not start anything before a time (e.g. waiting for a published page)
@@ -33,7 +34,8 @@ KEEP_TERMINALS = 3                   # finished sessions left open to read; each
 MAX_LAUNCHES = 4                     # launches in a row that never claimed
 
 STAGES = ['s01-claims', 's02-research', 's03-plan', 's04-bench', 's05-measure', 's06-guide', 's07-guide-review',
-          's08-casestudy-deck', 's09-publish', 's10-article', 's11-article-review', 's12-merge', 's13-feedback']
+          's08-casestudy-deck', 's09-article', 's10-review', 's11-publish', 's12-merge', 's13-feedback']
+PUBLISH = 's11-publish'
 
 
 def now():
@@ -68,7 +70,7 @@ def load_queue():
 
 def empty():
     return {'paused': True, 'not_before': None, 'book': None, 'stage': None, 'last_book_started': None, 'attempts': 0,
-            'launches': 0, 'defer_until': None, 'blocked': None, 'active': None, 'finished': [], 'human': [], 'history': [], 'terminals': []}
+            'launches': 0, 'defer_until': None, 'blocked': None, 'active': None, 'finished': [], 'approved': [], 'human': [], 'history': [], 'terminals': []}
 
 
 def load():
@@ -170,6 +172,11 @@ def next_book(st, q):
     return next((b for b in q['books'] if b['status'] == 'queued' and b['id'] not in done), None)
 
 
+def needs_approval(st, q):
+    book = next((b for b in q['books'] if b['id'] == st['book']), {})
+    return bool(st['stage'] == PUBLISH and book.get('review_before_publish') and st['book'] not in st['approved'])
+
+
 def decide(st, q):
     """Return (start?, reason)."""
     t = now()
@@ -177,6 +184,8 @@ def decide(st, q):
         return False, 'paused'
     if st['blocked']:
         return False, 'blocked: ' + st['blocked']
+    if needs_approval(st, q):
+        return False, f"waiting for the user to review book {st['book']} before publishing"
     if st['not_before'] and t < parse(st['not_before']):
         return False, 'not before ' + st['not_before']
     if st['defer_until'] and t < parse(st['defer_until']):
@@ -286,9 +295,25 @@ def cmd_done(a):
             st['finished'].append({'id': st['book'], 'at': stamp()})
             st.update(book=None, stage=None)
         st.update(active=None, attempts=0)
+        wait = needs_approval(st, load_queue())
+        if wait:
+            st['human'].append({'at': stamp(), 'what': f"本 {st['book']} の公開前の確認。見るもの: {a.note}。よければ /book-study approve"})
         save(st)
     log(f'done {a.stage}: {a.note}')
-    print('next:', st['stage'] or 'book closed')
+    print('next:', 'the user reviews before publishing' if wait else st['stage'] or 'book closed')
+    return 0
+
+
+def cmd_approve(a):
+    with locked():
+        st = load()
+        if not needs_approval(st, load_queue()):
+            sys.exit('no book is waiting for approval')
+        st['approved'].append(st['book'])
+        st['human'] = [h for h in st['human'] if not h['what'].startswith(f"本 {st['book']} の公開前の確認")]
+        save(st)
+    log('approved ' + st['book'])
+    print('approved', st['book'])
     return 0
 
 
@@ -538,6 +563,7 @@ def main():
     add('gate', cmd_gate, (['--dry-run'], {'action': 'store_true'}))
     add('claim', cmd_claim)
     add('done', cmd_done, (['stage'], {'choices': STAGES}), (['--note'], req))
+    add('approve', cmd_approve)
     add('yield', cmd_yield, (['--note'], req))
     add('busy', cmd_busy, (['--until'], req), (['--reason'], req))
     add('defer', cmd_defer, (['--until'], req), (['--reason'], req))

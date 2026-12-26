@@ -16,7 +16,8 @@
 3. 次のときは始めない：別のセッションが作業中、枠の上限（リセットの 30 分後に再開）、今週の本が終わった、一時停止中
 4. 途中で止まったら（再起動、上限、異常終了）、25 分の沈黙のあと、次のセッションが同じ工程を続ける。5 回目は原因を調べ、それでも進まなければ止まって人を待つ
 5. 終わったセッションのタブは、直近の 3 つを残して閉じる（メモリのため）。会話の記録は Claude Code に残る
-6. 本が替わるのは、前の本が終わっていて、水曜 12:00 を過ぎたとき。終わっていなければ、同じ本を続ける
+6. `review_before_publish` が `true` の本は、点検が全部終わったところで止まり、ユーザーの確認を待つ（いまは 1 冊目だけ）。待つ間、次の本は始まらない
+7. 本が替わるのは、前の本が終わっていて、水曜 12:00 を過ぎたとき。終わっていなければ、同じ本を続ける
 
 ## 操作
 
@@ -24,11 +25,12 @@
 python scripts/book-loop/loop.py status                 # いまの状況
 python scripts/book-loop/loop.py pause                  # 次から始めない（動いているセッションはそのまま）
 python scripts/book-loop/loop.py resume                 # 再開。止まった状態（blocked）も解く
+python scripts/book-loop/loop.py approve                # 公開前の確認を終えた本の公開を許す
 python scripts/book-loop/loop.py human --clear 0        # 人の作業を済ませたら消す
 python -m unittest discover -s scripts/book-loop        # 判定の試験
 ```
 
-- Claude Code からは `/book-study status`・`pause`・`resume`・`docswell`
+- Claude Code からは `/book-study status`・`pause`・`resume`・`approve`・`docswell`
 - 順番を変える：`queue.json` の `books` を並べ替える。やめる本は `status` を `skip` に
 - 本を足す：PDF を `books/` に置き、`queue.json` に 1 件足す
 - 記事のマージを人に戻す：`queue.json` の `auto_merge.publishing-hub` を `false` に

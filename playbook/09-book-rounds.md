@@ -20,19 +20,34 @@
 | --- | --- | --- |
 | s01-claims | 本を抽出し（`scripts/book-loop/extract_book.py`、出力は `research/books/`）、全章を読む。主張の台帳を作る。過去の回との重なりを `git grep` で調べる | `research/claims.md` に全章の主な主張（目安 40〜100 件）。台帳の列が全部埋まっている |
 | s02-research | 主張を問いの束に分け、束ごとに深く調べる（一次資料・反証・出版後の変化）。結論を台帳へ戻す | 全主張に判定と一次資料。`research/notes/` に束ごとのノート |
-| s03-plan | 題材を決め、`brief.md`・`plan.md`・`outline.md` を書く。別の担当 2 人（読者役・反論役）に点検させ、直して確定する | 下の「題材の条件」を全部満たす。反論役の「重大」が 0 |
+| s03-plan | 題材を決め、`brief.md`・`plan.md`・`outline.md` を書く。別の担当 3 人（読者役・反論役・専門家）に点検させ、直して確定する | 下の「題材の条件」を全部満たす。反論役の「重大」と、専門家の「高」が 0 |
 | s04-bench | 実験の設計書と仕組みを作る。小さく 1 回通す。採点の道具を、誤りを仕込んだデータで監査する | `run_all` が 1 構成で最後まで通る。監査で仕込んだ誤りを全部検出 |
 | s05-measure | 全題材を 2 回流す。除去実験。まとめを数字から作る | `results/summary.md` と `RERUN.md`。仮説が外れた結果も載っている |
 | s06-guide | 実測を踏まえて構成を直し、1 Part を試作して点検を通してから量産する | 全枚に主張・根拠の行・ノート。はみ出し 0 |
-| s07-guide-review | 3 観点のファクトチェックと、ペルソナの読者役を 2 回。全枚の画像を見る | 「高」「中」0、「言えない」「価値が残らない」0。`research/reviews/` に記録 |
+| s07-guide-review | 3 観点のファクトチェック、ペルソナの読者役を 2 回、専門家レビュー。全枚の画像を見る | 「高」「中」0、「言えない」「価値が残らない」0。`research/reviews/` に記録 |
 | s08-casestudy-deck | ケーススタディのスライドを作り、同じ点検を通す | s07 と同じ |
-| s09-publish | 公開前の検査 → GitHub・Pages へ公開 → Docswell の公開待ちに積む | 下の「公開の条件」。Pages の URL が 200 で、スライドの枚数が一致 |
-| s10-article | publishing-hub で 4 媒体の原稿を書く（`prompts/article-writer.md`） | `npm run check` が review の段以外 0 |
-| s11-article-review | 原稿ごとに別の担当が査読。直し、記録し、PR を出す | `npm run ci` が通り、PR の CI が緑 |
+| s09-article | 公開後の URL を先に決め、publishing-hub の作業用の枝に 4 媒体の原稿を書く（`prompts/article-writer.md`）。push しない | `npm run check` が review の段と、未公開のリンク以外 0 |
+| s10-review | 原稿ごとの査読と、**公開物の全部を通した最終レビュー**（下の「レビュー」）。直して、直した箇所を見せ直す | 「高」「中」0。`npm run ci` が、未公開のリンク以外 0。**ここまで何も外に出していない** |
+| s11-publish | 「公開の条件」を確かめ、まとめて出す：GitHub・Pages → 記事の PR → Docswell の公開待ちに積む | Pages の URL が 200 で枚数が一致。記事のリンクが全部開ける。PR の CI が緑 |
 | s12-merge | `loop.py merge` でマージし、4 媒体の公開を確かめる | 全 URL が開ける。開けない媒体は理由と次の手が記録されている |
-| s13-feedback | 学びをキットへ、効いた規則を kusaka-ai-skills・kusaka-brand へ戻す。`examples/projects.md` に 1 行。片付け | 下の「学びの戻し方」 |
+| s13-feedback | レビューの指摘と学びを、作る側・点検する側の道具へ戻す。`examples/projects.md` に 1 行。片付け | 下の「学びの戻し方」 |
 
-s05 を s06 の前に置く。ガイドの推奨は、測ってから書く。
+s05 を s06 の前に置く。ガイドの推奨は、測ってから書く。公開（s11）は、記事まで含めた点検が全部終わってから。先に出したスライドが、未公開の記事を指す状態を作らない（2026-12-26 のユーザーの決定）。
+
+`queue.json` で `review_before_publish: true` の本は、s10 のあと、ユーザーが `/book-study approve` とするまで公開しない（01 が対象）。s10 を閉じる `--note` に、見てもらうものの場所（2 つのスライドの PDF、記事の原稿、最終レビューの結果）を全部書き、PushNotification で知らせる。
+
+### レビュー
+
+書いた担当とは別の担当が行う。どれも省かない。
+
+| 役 | 見ること | 指示 | 工程 |
+| --- | --- | --- | --- |
+| ファクトチェック | 書いてあることが正しいか | `prompts/factcheck.md` | s07・s08・s10（記事の査読） |
+| 読み手レビュー | この読み手に伝わるか、行動できるか | kusaka-ai-skills の `slide-deck/references/review.md` と、`persona-*` | s07・s08・s10 |
+| 専門家レビュー | 実務で使えるか。**書いていない**動く条件・比べる相手・運用の問い | `prompts/expert-review.md` | s03・s07・s08・s10 |
+
+- s03 の専門家レビューで出た問いは、`outline.md` のどこで答えるかを決める。測れるもの（例：GPU なしで動くか、どのくらい遅いか）は s04・s05 に入れる。s10 で初めて気づくと、測り直しになる
+- s10 では、スライド・README・記事を**ひと続きの公開物として**、読み手 1 人と専門家 1 人に通しで読ませる。表紙・最終ページ・説明文も範囲に入る
 
 ### 主張の台帳（`research/claims.md`）
 
@@ -87,7 +102,7 @@ Claude Code に資料を作らせ、道具と本の知識でどこまで良く�
 1. `prepublish_check.py` が問題 0（手元のパス、個人情報、鍵、書籍のファイル）
 2. `quote_check.py` で、スライド・README・記事の全部について、本の本文との 25 字以上の一致が、書名・章題・固有名詞だけ。英語の本は 60 字で見る。和訳して写した文も、査読の担当が本文と突き合わせて探す
 3. 本の図・表・コード・設問・付録を写していない。1 つの章の筋をなぞった Part が無い
-4. ファクトチェックと読者役の「高」「中」「言えない」が 0 で、書き手と別の担当の記録がある
+4. ファクトチェック・読み手レビュー・専門家レビューの「高」「中」「言えない」が 0 で、記事を含む最終レビュー（s10）が終わっていて、書き手と別の担当の記録がある
 5. 数字は結果のファイルから数え直して一致。測っていないものは「未検証」
 6. 生成 AI の利用、調査日、限界、本の書誌（書名・著者・出版社・版）を書いた
 7. 本の誤りや古さを書くときは、版と出版年を添え、著者を責める書き方をしない
@@ -97,15 +112,19 @@ Claude Code に資料を作らせ、道具と本の知識でどこまで良く�
 
 ログインがユーザー本人にしかできないので、毎回の工程に入れない。
 
-1. s09 で PDF をリポジトリの `slides/` に置き、`loop.py docswell --add item.json`（`repo`・`pdf`・`title`・`description`・`tags`・`web_url`・`articles`）で `rounds/docswell.json` に積む
+1. s11 で PDF をリポジトリの `slides/` に置き、`loop.py docswell --add item.json`（`repo`・`pdf`・`title`・`description`・`tags`・`web_url`・`articles`）で `rounds/docswell.json` に積む
 2. **記事のスライドのリンクは、GitHub Pages の公開スライドにする**（Zenn は `[Web スライド](https://….github.io/<slug>-guide/)` と、見せたい枚の画像 1〜3 枚）。Docswell を待つ・「近日公開」と書く、はしない
 3. ユーザーがログインできるときに `/book-study docswell` と頼む。待っている分を続けてアップロードし、題・説明・タグ・公開範囲（全体に公開、ダウンロード可）を入れ、1 件ごとに `loop.py docswell --uploaded <番号> --url <URL>` で記録する
 4. 記事への Docswell の埋め込みは任意。足すなら、まとめて 1 本の PR にする。公開済みの記事の改訂なので査読をやり直し、マージはユーザーが行う
 
 ## 学びの戻し方（s13）
 
+- **レビューの指摘（軽微なものも）**：`research/reviews/` と記事の査読の記録、ユーザーから受けた指摘を全部読み、同じ型にまとめて、型ごとに 2 つを決める。その回だけの誤字や事実の誤りは対象にしない
+  - **作る側**：次は最初から起きないように、スライドは kusaka-ai-skills の `slide-deck`（`authoring.md`・`rules.md`）、記事や調査はキットの `prompts/`・`playbook/` を直す
+  - **点検する側**：次も見つけられるように、`slide-deck` の `review.md`・`factcheck.md`、キットの `prompts/expert-review.md`・`factcheck.md` の見る点に足す。**後の工程やユーザーが見つけた指摘は、前の点検の見落とし**なので、必ずこちらも直す
+  - 語の一覧ではなく、見る観点として書く（「下書き」を禁止語にするのではなく、「作業中の状態が面に出ていないか」を見る）。似た項目があれば、足さずに書き直す
 - **キット**：考え方は `principles/`、手順は `playbook/`、つまずきは `playbook/08`。次の回で同じ失敗を防ぐものだけ。`main` に push する
-- **kusaka-ai-skills・kusaka-brand**：実測で効いた規則だけを、数字と実験のコミットを添えて PR にする。1 PR に 1 つの主題。それぞれのリポジトリの規約（kusaka-ai-skills の `docs/design-policy.md`、kusaka-brand の `brand/07-governance.md` の BDR・版・CHANGELOG）に従う。ブランチは `feat/book-<slug>`。規則を足すだけでなく、効かなかった規則を削る案も出す。別の担当の点検を通し、記録を PR に載せてから、`loop.py merge --repo <名前> --pr <番号>` でマージする（2026-12-26 のユーザーの決定）。検査の道具とライセンスを変える PR は、ユーザーがマージする。作業は `git worktree` で分け、手元の本体のフォルダに触らない
+- **kusaka-ai-skills・kusaka-brand**：デザインの規則は、実測で効いたものだけを、数字と実験のコミットを添えて PR にする。レビューの指摘から足す観点は、実測が無くてよく、どの指摘から来たかを添える。1 PR に 1 つの主題（枝の名前は同じなので、マージしてから次を作る）。それぞれのリポジトリの規約（kusaka-ai-skills の `docs/design-policy.md`、kusaka-brand の `brand/07-governance.md` の BDR・版・CHANGELOG）に従う。ブランチは `feat/book-<slug>`。規則を足すだけでなく、効かなかった規則を削る案も出す。別の担当の点検を通し、記録を PR に載せてから、`loop.py merge --repo <名前> --pr <番号>` でマージする（2026-12-26 のユーザーの決定）。検査の道具とライセンスを変える PR は、ユーザーがマージする。作業は `git worktree` で分け、手元の本体のフォルダに触らない
 - **前の回**：公開済みの回の誤りを見つけたら、`human` に登録する。勝手に直し始めない
 - `research/decisions.md` の「次の回でも同じ」判断は、[10](10-unattended-defaults.md) に移す
 - 片付け：コンテナとボリューム、`node_modules`、`.tmp` を消す。自分がこの回で作ったものだけを消す

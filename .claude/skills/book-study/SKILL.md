@@ -1,7 +1,7 @@
 ---
 name: book-study
-description: books/ の本を 1 冊ずつ、問い直し・最新の技術での実測・ガイド・記事の公開まで無人で進める回の、1 工程を受け持つ。Orca の定期実行から「/book-study auto」で呼ばれる。ユーザーが「本の回の状況」「書籍の記事化を止めて・再開して」「Docswell をまとめて公開して」と言ったときにも使う（status / pause / resume / docswell）。
-argument-hint: auto | status | pause | resume | docswell
+description: books/ の本を 1 冊ずつ、問い直し・最新の技術での実測・ガイド・記事の公開まで無人で進める回の、1 工程を受け持つ。Orca の定期実行から「/book-study auto」で呼ばれる。ユーザーが「本の回の状況」「書籍の記事化を止めて・再開して」「Docswell をまとめて公開して」と言ったときにも使う（status / pause / resume / approve / docswell）。
+argument-hint: auto | status | pause | resume | approve | docswell
 ---
 
 # /book-study — 書籍の回の 1 工程
@@ -15,6 +15,7 @@ argument-hint: auto | status | pause | resume | docswell
 | `auto` | 下の「無人の 1 工程」 |
 | `status` | `loop.py status` を実行し、いまの本と工程、済んだこと、待ち、人の作業を短く伝える |
 | `pause`・`resume` | `loop.py pause`・`loop.py resume`。止めても、動いているセッションは終わらない。そのことも伝える |
+| `approve` | ユーザーが公開前の確認を終えたとき。直してほしい点があれば、先に直して見せ、指摘を `<slug>-guide/research/reviews/user-<日付>.md` に残す（s13 で道具へ戻す）。ユーザーが公開してよいと言ったら `loop.py approve` |
 | `docswell` | `playbook/09-book-rounds.md`「Docswell は、後でまとめて公開する」の 3。ユーザーがいる前提で、ログインを確かめてから始める |
 
 ## 無人の 1 工程（auto）
@@ -24,7 +25,7 @@ argument-hint: auto | status | pause | resume | docswell
 1. `loop.py claim` を実行する。`claimed: false` なら、何もせずに終わる。ほかのセッションが動いている
 2. 読む：`playbook/09-book-rounds.md`（自分の工程）、`playbook/10-unattended-defaults.md`、`playbook/08-lessons.md`、`principles/README.md` から工程に要るもの。続いて `<slug>-guide/research/plan.md` の「進捗」と `research/decisions.md`、git のログ
 3. タブの名前を付ける：`orca terminal rename --title "本<id> <工程> <slug>"`。失敗しても続ける。`orca worktree set --worktree path:E:/Github/tech-study-kit --comment "本<id> <題名>：<工程>"` も同じ
-4. 受け取った 1 工程だけを行う。リポジトリは `E:/Github/<slug>-guide` と `E:/Github/<slug>-casestudy`。s01 で作る（`playbook/01`「新しいリポジトリを立ち上げる」。公開は s09 まで手元だけ）
+4. 受け取った 1 工程だけを行う。リポジトリは `E:/Github/<slug>-guide` と `E:/Github/<slug>-casestudy`。s01 で作る（`playbook/01`「新しいリポジトリを立ち上げる」。公開は s11 まで手元だけ）
 5. 区切りごとに、成果物をコミットし、`plan.md` の「進捗」に、終わったこと・数字・次の 1 手を書く。いつ止まっても、次のセッションがここから続けられる状態を保つ
 6. 工程の「終わりの条件」を 1 つずつ確かめる。満たした証拠（コマンドの出力、件数）を「進捗」に書く。満たしていないのに終えない
 7. `loop.py done <工程> --note "<数字の入った 1 行>"` で閉じ、結果を 3 行以内で書いて終わる。次の工程は、次のセッションが行う
@@ -49,9 +50,9 @@ argument-hint: auto | status | pause | resume | docswell
 - サブエージェントの結果は、重要な点を自分で一次資料に当たってから使う
 - 深い調査では、束ごとに、支持する資料と反証の両方を探させる。見つからなかったことも書かせる
 
-## 記事の PR とマージ（s10〜s12）
+## 記事の PR とマージ（s09〜s12）
 
-- publishing-hub の本体のフォルダはほかの作業と共用なので触らない。`git worktree add E:/Github/publishing-hub-book origin/main -b feat/book-<slug>` で分け、終わったら外す
+- publishing-hub の本体のフォルダはほかの作業と共用なので触らない。`git worktree add E:/Github/publishing-hub-book origin/main -b feat/book-<slug>` で分け、終わったら外す。push と PR は s11
 - 原稿・画像・SNS・査読の記録の名前は、全部 `<slug>` で始める（`articles/<slug>-guide.md`、`images/<slug>/`、`social/posts/<slug>-<年月>.yaml`）。`loop.py merge` は、ほかの名前のファイルがあるとマージしない
 - 手元の `npm run check` の `review` の段は、公開済みのほかの記事の R3（正本との引用のずれ）でも不合格になる（2026-12-26 時点で 5 本 21 件）。見るのは自分の `<slug>` の行だけで、それが 0 で、CI の `validate` が緑ならよい。ほかの記事は直さない
 - Zenn のスラッグは使い回せない。同じ名前の記事が過去に無いことを確かめる

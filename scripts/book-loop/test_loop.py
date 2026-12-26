@@ -75,6 +75,23 @@ class Schedule(Base):
         self.at('2027-01-06T12:00')
         self.assertEqual(self.gate(), (0, 'new book 02\n'))
 
+    def test_marked_book_waits_for_the_user_before_publishing(self):
+        q = loop.load_queue()
+        q['books'][1]['review_before_publish'] = True
+        write(loop.QUEUE, q)
+        self.assertEqual(self.run_('approve')[0], 1)
+        for s in loop.STAGES[:loop.STAGES.index(loop.PUBLISH)]:
+            self.run_('claim')
+            self.assertEqual(self.run_('done', s, '--note', 'ok')[0], 0)
+        self.assertIn('waiting for the user', self.gate()[1])
+        self.assertIn('"claimed": false', self.run_('claim')[1])
+        self.run_('resume')
+        self.assertEqual(self.gate()[0], 1)
+        self.assertEqual(len(loop.load()['human']), 1)
+        self.assertEqual(self.run_('approve')[0], 0)
+        self.assertEqual(loop.load()['human'], [])
+        self.assertIn('start 01 s11-publish', self.gate()[1])
+
     def test_unfinished_book_continues_next_week(self):
         self.run_('claim')
         self.run_('yield', '--note', 'half')
