@@ -1,7 +1,7 @@
 # 記事の執筆の担当への指示（雛形・publishing-hub）
 
 ```
-Write a Zenn article (canonical) and its derivatives (Qiita, note, SNS) in E:\Github\publishing-hub for the
+Write a Zenn article (canonical) and its derivatives (Qiita, note, and one social post file with BOTH linkedin and bluesky enabled) in E:\Github\publishing-hub for the
 newly published guide + case study on <テーマ>.
 MANDATORY: read AGENTS.md and CLAUDE.md first and follow them exactly (new branch feat/<slug>-article; never
 push to main; LF; AI disclosure at the top; no work-environment paths; Co-Authored-By trailer; run

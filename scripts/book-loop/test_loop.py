@@ -33,6 +33,9 @@ class Base(unittest.TestCase):
         p = mock.patch.object(loop, 'rename_tab')
         self.rename = p.start()
         self.addCleanup(p.stop)
+        p = mock.patch.object(loop, 'unpublished', return_value={})
+        self.unpublished = p.start()
+        self.addCleanup(p.stop)
         self.at('2026-12-30T12:00')
         self.run_('resume')
 
@@ -101,6 +104,20 @@ class Schedule(Base):
         self.assertEqual(self.run_('approve')[0], 0)
         self.assertEqual(loop.load()['human'], [])
         self.assertIn('start 01 s11-publish', self.gate()[1])
+
+    def test_merge_stage_stays_open_until_every_channel_is_out(self):
+        for s in loop.STAGES[:loop.STAGES.index('s12-merge')]:
+            self.run_('claim')
+            if s == 's10-review':
+                self.assertEqual(self.run_('channel', 'linkedin', 'skip', '--reason', 'x')[0], 1)
+                self.assertEqual(self.run_('channel', 'note', 'skip', '--reason', 'x')[0], 0)
+            self.run_('done', s, '--note', 'ok')
+        self.run_('claim')
+        self.unpublished.return_value = {'note': 'x', 'linkedin': 'not in the ledger'}
+        self.assertIn('not published yet: linkedin', self.run_('done', 's12-merge', '--note', 'ok')[1])
+        self.assertEqual(self.run_('channel', 'linkedin', 'wait', '--reason', 'token')[0], 0)
+        self.assertEqual(self.run_('done', 's12-merge', '--note', 'ok')[0], 0)
+        self.assertIn('linkedin が未投稿', loop.load()['human'][0]['what'])
 
     def test_a_finished_stage_says_what_comes_next(self):
         self.run_('claim')
@@ -240,6 +257,16 @@ class Merge(unittest.TestCase):
                                                        'scripts/x.mjs', 'images/ops-x/../../AGENTS.md')]
         for change, files, rule in bad:
             self.assertTrue(loop.merge_problems({**self.PR, **change}, files, 'ops-x', rule), (change, files[-1:], rule))
+
+    def test_switches(self):
+        social = 'id: a\nstatus: ready\nlinkedin:\n  enabled: true\n  text: |-\n    x\n\n    y\nbluesky:\n  enabled: false\n'
+        texts = {'articles/a.md': '---\npublished: true\n---\n', 'platforms/qiita/public/a.md': '---\nprivate: true\n---\nprivate: false\n',
+                 'platforms/note/public/a.md': '---\nstatus: draft\n---\n', 'social/posts/a.yaml': social}
+        self.assertEqual(set(loop.switched_on(texts)), {'zenn', 'linkedin'})
+        texts['social/posts/a.yaml'] = social.replace('false', 'true')
+        texts['platforms/qiita/public/a.md'] = "---\nprivate: false\nid: null\n---\n"
+        texts['platforms/note/public/a.md'] = '---\nstatus: ready\n---\n'
+        self.assertEqual(set(loop.switched_on(texts)), set(loop.CHANNELS))
 
     def test_tool_repositories(self):
         protected = loop.TOOL_REPOS['kusaka-ai-skills'][1]

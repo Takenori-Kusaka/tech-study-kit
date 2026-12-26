@@ -6,6 +6,8 @@ Standard library only. The gate runs as an Orca automation precheck and never ca
   claim       the session takes the current stage; prints the assignment as JSON
   done        the stage is complete; moves to the next stage or closes the book
   approve     the user has reviewed a book marked review_before_publish; publishing may start
+  channel     leave out Qiita or note with a reason, or record a channel that waits for the user
+  published   check that the book is out on all five channels
   yield       the stage needs another session; progress was saved
   busy        keep the claim alive until a time (a long run with a silent transcript)
   defer       do not start anything before a time (e.g. waiting for a published page)
@@ -16,7 +18,7 @@ Standard library only. The gate runs as an Orca automation precheck and never ca
   docswell    collect slides for the next batch upload (needs the owner's login), list them, or mark one as done
   hook-ask    PreToolUse hook: refuses AskUserQuestion in a claimed (unattended) session
 """
-import argparse, contextlib, glob, json, os, re, subprocess, sys, tempfile, time
+import argparse, contextlib, glob, json, os, re, subprocess, sys, tempfile, time, urllib.request
 from datetime import datetime, timedelta, timezone
 
 KIT = os.environ.get('BOOK_LOOP_KIT') or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -72,7 +74,7 @@ def load_queue():
 
 def empty():
     return {'paused': True, 'not_before': None, 'book': None, 'stage': None, 'last_book_started': None, 'attempts': 0,
-            'launches': 0, 'defer_until': None, 'blocked': None, 'active': None, 'finished': [], 'approved': [], 'human': [], 'history': [], 'terminals': []}
+            'launches': 0, 'defer_until': None, 'blocked': None, 'active': None, 'finished': [], 'approved': [], 'channels': {}, 'human': [], 'history': [], 'terminals': []}
 
 
 def load():
@@ -329,6 +331,10 @@ def cmd_done(a):
         ahead = {**st, 'stage': (STAGES + [None])[STAGES.index(st['stage']) + 1]}
         if needs_approval(ahead, q) and not (a.review and os.path.isfile(a.review)):
             sys.exit('the user reviews this book next: write the review request (playbook/09) and give it with --review FILE')
+        if a.stage == 's12-merge':
+            missing = {c: why for c, why in unpublished(slug_of(st, q), q).items() if c not in st['channels'].get(st['book'], {})}
+            if missing:
+                sys.exit('not published yet: ' + '; '.join(f'{c} ({why})' for c, why in missing.items()))
         st['history'].append({'book': st['book'], 'stage': st['stage'], 'at': stamp(), 'attempts': st['attempts'], 'note': a.note})
         i = STAGES.index(st['stage']) + 1
         if i < len(STAGES):
@@ -469,6 +475,8 @@ def cmd_status(a):
     path = os.path.join(KIT, 'rounds', 'docswell.json')
     waiting = [x for x in read_json(path) if x['status'] == 'waiting'] if os.path.exists(path) else []
     print(f'  Docswell のまとめ公開を待つスライド: {len(waiting)} 件')
+    for c, why in st['channels'].get(st['book'], {}).items():
+        print(f'  出さない・待ちの媒体 {c}: {why}')
     for i, h in enumerate(st['human']):
         print(f"  人の作業 {i}: {h['what']}")
     return 0
@@ -485,6 +493,100 @@ def allowed(path, slug):
         rf'articles/{s}[\w.-]*', rf'platforms/(note|qiita)/public/{s}[\w.-]*', rf'social/posts/{s}[\w.-]*',
         rf'images/(slides/)?{s}[\w-]*/[\w./-]+', rf'images/social-cards/{s}[\w./-]*', rf'docs/records/reviews/[a-z]+--{s}[\w-]*/[\w.-]+',
         rf'lint/(terms|claims)/{s}[\w-]*\.(yaml|json)', r'lint/policies/review\.json'))
+
+
+CHANNELS = ('zenn', 'qiita', 'note', 'linkedin', 'bluesky')
+OPTIONAL = ('qiita', 'note')  # these two do not suit every book; the others always do
+
+
+def slug_of(st, q):
+    return next(b['slug'] for b in q['books'] if b['id'] == st['book'])
+
+
+def drafts(path, ref, slug):
+    """{path: text} of this book's manuscripts at a commit of publishing-hub."""
+    s = re.escape(slug)
+    names = run('git', 'ls-tree', '-r', '--name-only', ref, 'articles', 'platforms', 'social/posts', cwd=path).splitlines()
+    return {n: run('git', 'show', f'{ref}:{n}', cwd=path) for n in names
+            if re.fullmatch(rf'(articles|platforms/(qiita|note)/public)/{s}[\w-]*\.md|social/posts/{s}[\w-]*\.yaml', n)}
+
+
+def switched_on(texts):
+    """{channel: path} of the manuscripts whose publication switch is on."""
+    out = {}
+    for n, t in texts.items():
+        t = t.replace('\r\n', '\n')
+        head = t.split('\n---', 1)[0]
+        on = lambda line, text=head: re.search(rf'^{line}\s*$', text, re.M)
+        if n.startswith('articles/') and on('published: true'):
+            out['zenn'] = n
+        elif '/qiita/' in n and on('private: false') and not on('ignorePublish: true'):
+            out['qiita'] = n
+        elif '/note/' in n and on('status: (ready|published)'):
+            out['note'] = n
+        elif n.startswith('social/') and on('status: ready', t):
+            for c in ('linkedin', 'bluesky'):
+                if re.search(rf'^{c}:\n(?:(?:[ ].*)?\n)*?  enabled: true\s*$', t, re.M):
+                    out[c] = n
+    return out
+
+
+def opens(url):
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=20) as r:
+            return r.status == 200
+    except OSError:
+        return False
+
+
+def unpublished(slug, q):
+    """{channel: reason} for every channel where the book is not out, from main, the ledgers and the live pages."""
+    path = q['settings']['publishing_hub_path']
+    run('git', 'fetch', '-q', 'origin', 'main', 'social-ledger:refs/remotes/origin/social-ledger', cwd=path)
+    texts = drafts(path, 'origin/main', slug)
+    on = switched_on(texts)
+    out = {c: 'no manuscript on main with its switch on' for c in CHANNELS if c not in on}
+    stem = lambda c: os.path.splitext(os.path.basename(on[c]))[0]
+    if 'zenn' in on and not opens(f"https://zenn.dev/takenori_kusaka/articles/{stem('zenn')}"):
+        out['zenn'] = 'the page does not open'
+    if 'qiita' in on:
+        m = re.search(r"^id: ['\"]?([0-9a-f]{20})", texts[on['qiita']], re.M)
+        if not m or not opens('https://qiita.com/api/v2/items/' + m[1]):
+            out['qiita'] = 'the page does not open' if m else 'not synced (no id)'
+    if 'note' in on:
+        post = json.loads(run('git', 'show', 'origin/main:platforms/note/ledger.json', cwd=path))['posts'].get(stem('note')) or {}
+        if not post.get('url') or not opens(post['url']):
+            out['note'] = 'the page does not open' if post else 'not in the ledger'
+    for c in ('linkedin', 'bluesky'):
+        if c in on:
+            rows = [json.loads(x) for x in run('git', 'show', f'origin/social-ledger:ledger/{c}.jsonl', cwd=path).splitlines() if x.strip()]
+            pid = re.search(r'^id: (\S+)', texts[on[c]], re.M)
+            if not any(r['status'] == 'published' and pid and r['post_id'] == pid[1] for r in rows):
+                out[c] = 'not in the ledger as published'
+    return out
+
+
+def cmd_channel(a):
+    with locked():
+        st = owned(a)
+        if a.action == 'skip' and (a.name not in OPTIONAL or STAGES.index(st['stage']) > STAGES.index('s10-review')):
+            sys.exit('only Qiita and note may be left out, and only before publishing')
+        if a.action == 'wait':
+            if st['stage'] != 's12-merge':
+                sys.exit('wait is for a failed publication in s12-merge')
+            st['human'].append({'at': stamp(), 'what': f"本 {st['book']} の {a.name} が未投稿: {a.reason}"})
+        st['channels'].setdefault(st['book'], {})[a.name] = f'{a.action}: {a.reason}'
+        save(st)
+    log(f"channel {st['book']} {a.name} {a.action}: {a.reason}")
+    return 0
+
+
+def cmd_published(a):
+    q = load_queue()
+    missing = unpublished(a.slug or slug_of(load(), q), q)
+    for c in CHANNELS:
+        print(c, 'MISSING: ' + missing[c] if c in missing else 'ok')
+    return 1 if missing else 0
 
 
 def merge_problems(pr, files, slug, rule_on_main):
@@ -555,7 +657,7 @@ def cmd_merge(a):
     hub = a.repo == 'publishing-hub'
     if st['stage'] != ('s12-merge' if hub else 's13-feedback') or not q['settings']['auto_merge'].get(a.repo):
         sys.exit('auto merge is not allowed here')
-    slug = next(b['slug'] for b in q['books'] if b['id'] == st['book'])
+    slug = slug_of(st, q)
     repo = q['settings']['publishing_hub_repo'].split('/')[0] + '/' + a.repo
     path = os.path.join(os.path.dirname(q['settings']['publishing_hub_path']), a.repo)
     fields = 'state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid,mergeable,statusCheckRollup'
@@ -564,6 +666,8 @@ def cmd_merge(a):
     run('git', 'fetch', '-q', 'origin', 'main', f'pull/{a.pr}/head', cwd=path)
     if hub:
         problems = merge_problems(pr, files, slug, MARKER in run('git', 'show', 'origin/main:AGENTS.md', cwd=path))
+        on, left_out = switched_on(drafts(path, pr['headRefOid'], slug)), st['channels'].get(st['book'], {})
+        problems += [f'{c}: no manuscript with its switch on' for c in CHANNELS if c not in on and c not in left_out]
     else:
         commands, protected = TOOL_REPOS[a.repo]
         problems = tool_problems(pr, files, slug, protected) or run_checks(path, pr['headRefOid'], commands)
@@ -608,6 +712,8 @@ def main():
     add('claim', cmd_claim)
     add('done', cmd_done, (['stage'], {'choices': STAGES}), (['--note'], req), (['--review'], {'metavar': 'REQUEST.md'}))
     add('approve', cmd_approve)
+    add('channel', cmd_channel, (['name'], {'choices': CHANNELS}), (['action'], {'choices': ['skip', 'wait']}), (['--reason'], req))
+    add('published', cmd_published, (['--slug'], {}))
     add('yield', cmd_yield, (['--note'], req))
     add('busy', cmd_busy, (['--until'], req), (['--reason'], req))
     add('defer', cmd_defer, (['--until'], req), (['--reason'], req))

@@ -33,7 +33,7 @@ gh repo create <owner>/<slug>-guide --public --description "..." --source . --re
 3. `node scripts/review/pack.mjs <原稿>` で入力を作り、**原稿ごとに事実の査読と読者役を別の担当**に（`scripts/review/prompts/` の指示書）。出力は `.tmp/review/<id>/fact.yaml`・`cold.yaml`
 4. 取りまとめ役（自分）が採否を決め、執筆の担当が直す。`meta.yaml` → `node scripts/review/assemble.mjs <原稿>`。**原稿と記録は別のコミット**
 5. `npm run check`（review 以外エラー 0、派生物の段階は警告 0）、`npm run social:validate`、`npm test`
-6. push して PR。ユーザーがマージすると即時公開。マージ後に Zenn・Qiita・note・SNS の URL が開けることを確かめてから報告
+6. push して PR。ユーザーがマージすると即時公開。**Zenn・Qiita・note・LinkedIn・Bluesky の 5 つに漏れなく出す**のが既定で、外すときは理由をユーザーに伝える。マージ後に `python scripts/book-loop/loop.py published --slug <原稿の名前の共通の頭>` と各 URL で、5 つとも出たことを確かめてから報告
 
 注意：査読の出力が YAML として壊れていたら、書いた担当に直させる（取りまとめ役は中身を書き換えない）。
 
