@@ -665,8 +665,11 @@ def cmd_merge(a):
     files = run('gh', 'api', '--paginate', f'repos/{repo}/pulls/{a.pr}/files', '--jq', '.[] | .filename, (.previous_filename // empty)').splitlines()
     run('git', 'fetch', '-q', 'origin', 'main', f'pull/{a.pr}/head', cwd=path)
     if hub:
-        problems = merge_problems(pr, files, slug, MARKER in run('git', 'show', 'origin/main:AGENTS.md', cwd=path))
-        on, left_out = switched_on(drafts(path, pr['headRefOid'], slug)), st['channels'].get(st['book'], {})
+        left_out = st['channels'].get(st['book'], {})
+        # the hub's own check wants the reason for a skipped channel in this file
+        mine = [f for f in files if not (left_out and f == 'lint/policies/channels.json')]
+        problems = merge_problems(pr, mine, slug, MARKER in run('git', 'show', 'origin/main:AGENTS.md', cwd=path))
+        on = switched_on(drafts(path, pr['headRefOid'], slug))
         problems += [f'{c}: no manuscript with its switch on' for c in CHANNELS if c not in on and c not in left_out]
     else:
         commands, protected = TOOL_REPOS[a.repo]

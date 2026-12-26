@@ -47,7 +47,7 @@ s05 を s06 の前に置く。ガイドの推奨は、測ってから書く。�
 
 Zenn・Qiita・note・LinkedIn・Bluesky の全部に出すのが既定（2026-12-26 のユーザーの決定。別の回で投稿の漏れがあった）。
 
-- 外してよいのは、本の題材が合わない Qiita と note だけ。s10 までに `loop.py channel qiita skip --reason "<理由>"` と `decisions.md` に残し、公開前の確認の依頼にも書く。「時間が無い」「原稿が検査に落ちる」は理由にならない。Qiita に載せるコードが無いときも、測り方の道具や検査のコードで書けないかを先に考える
+- 外してよいのは、本の題材が合わない Qiita と note だけ。s10 までに `loop.py channel qiita skip --reason "<理由>"` と `decisions.md` に残し、publishing-hub の `lint/policies/channels.json` の `exempt` にも同じ理由を書き（無いと CI の `channels` が止める）、公開前の確認の依頼にも書く。「時間が無い」「原稿が検査に落ちる」は理由にならない。Qiita に載せるコードが無いときも、測り方の道具や検査のコードで書けないかを先に考える
 - `loop.py merge` は、原稿が無い・公開のスイッチが立っていない媒体があると、マージしない
 - マージの後、投稿の処理が終わるのを待って `loop.py published` で確かめる。Zenn・Qiita・note は開けるか、LinkedIn・Bluesky は投稿の台帳を見る。欠けていたら、ワークフローの記録を読み、手動の起動でやり直す（publishing-hub の `AGENTS.md`）。反映に時間がかかるだけなら `loop.py defer`
 - トークンの期限切れのように人にしか直せないときだけ、`loop.py channel <媒体> wait --reason "<何をしてほしいか>"`。人の作業に残り、PushNotification で知らせる
