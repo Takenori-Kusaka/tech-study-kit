@@ -30,6 +30,9 @@ class Base(unittest.TestCase):
             self.addCleanup(p.stop)
         write(loop.QUEUE, q)
         os.environ.pop('ORCA_TERMINAL_HANDLE', None)
+        p = mock.patch.object(loop, 'rename_tab')
+        self.rename = p.start()
+        self.addCleanup(p.stop)
         self.at('2026-12-30T12:00')
         self.run_('resume')
 
@@ -80,9 +83,16 @@ class Schedule(Base):
         q['books'][1]['review_before_publish'] = True
         write(loop.QUEUE, q)
         self.assertEqual(self.run_('approve')[0], 1)
-        for s in loop.STAGES[:loop.STAGES.index(loop.PUBLISH)]:
+        before = loop.STAGES[:loop.STAGES.index(loop.PUBLISH)]
+        for s in before[:-1]:
             self.run_('claim')
             self.assertEqual(self.run_('done', s, '--note', 'ok')[0], 0)
+        self.run_('claim')
+        self.assertIn('--review', self.run_('done', before[-1], '--note', 'ok')[1])
+        self.assertEqual(loop.load()['stage'], before[-1])
+        out = self.run_('done', before[-1], '--note', 'ok', '--review', loop.QUEUE)[1]
+        self.assertIn('あなたの確認を待って止まる', out)
+        self.assertIn('queue.json', out)
         self.assertIn('waiting for the user', self.gate()[1])
         self.assertIn('"claimed": false', self.run_('claim')[1])
         self.run_('resume')
@@ -91,6 +101,17 @@ class Schedule(Base):
         self.assertEqual(self.run_('approve')[0], 0)
         self.assertEqual(loop.load()['human'], [])
         self.assertIn('start 01 s11-publish', self.gate()[1])
+
+    def test_a_finished_stage_says_what_comes_next(self):
+        self.run_('claim')
+        self.assertEqual(self.rename.call_args[0][1], '▶ 本01 1/13 本の読解')
+        self.at('2026-12-30T12:40')
+        out = self.run_('done', 's01-claims', '--note', 'ok')[1]
+        self.assertIn('本01 1/13 本の読解 完了', out)
+        self.assertIn('2/13 調査。12/30 13:00 ごろ', out)
+        self.assertIn('あなたの作業：なし', out)
+        self.run_('claim')
+        self.assertIn('01/02 09:00', self.run_('defer', '--until', '2027-01-02T09:00', '--reason', 'x')[1])
 
     def test_unfinished_book_continues_next_week(self):
         self.run_('claim')

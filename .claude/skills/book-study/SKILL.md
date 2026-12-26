@@ -24,11 +24,11 @@ argument-hint: auto | status | pause | resume | approve | docswell
 
 1. `loop.py claim` を実行する。`claimed: false` なら、何もせずに終わる。ほかのセッションが動いている
 2. 読む：`playbook/09-book-rounds.md`（自分の工程）、`playbook/10-unattended-defaults.md`、`playbook/08-lessons.md`、`principles/README.md` から工程に要るもの。続いて `<slug>-guide/research/plan.md` の「進捗」と `research/decisions.md`、git のログ
-3. タブの名前を付ける：`orca terminal rename --title "本<id> <工程> <slug>"`。失敗しても続ける。`orca worktree set --worktree path:E:/Github/tech-study-kit --comment "本<id> <題名>：<工程>"` も同じ
+3. タブの名前は `loop.py` が付ける。自分で `orca terminal rename` を使わない（`--terminal` を省くと、ユーザーが見ている別のタブの名前が変わる）
 4. 受け取った 1 工程だけを行う。リポジトリは `E:/Github/<slug>-guide` と `E:/Github/<slug>-casestudy`。s01 で作る（`playbook/01`「新しいリポジトリを立ち上げる」。公開は s11 まで手元だけ）
 5. 区切りごとに、成果物をコミットし、`plan.md` の「進捗」に、終わったこと・数字・次の 1 手を書く。いつ止まっても、次のセッションがここから続けられる状態を保つ
 6. 工程の「終わりの条件」を 1 つずつ確かめる。満たした証拠（コマンドの出力、件数）を「進捗」に書く。満たしていないのに終えない
-7. `loop.py done <工程> --note "<数字の入った 1 行>"` で閉じ、結果を 3 行以内で書いて終わる。次の工程は、次のセッションが行う
+7. `loop.py done <工程> --note "<数字の入った 1 行>"` で閉じ、結果を 3 行以内で書き、**続けて `loop.py` が出した 4 行（何番目の工程か、次の開始、ユーザーの作業）をそのまま載せて**終わる。`yield`・`defer`・`block` でも同じ。公開前の確認の前（s10）は、結果の代わりに確認の依頼の全文を載せる。次の工程は、次のセッションが行う
 
 `mode: "diagnose"` を受け取ったら、同じ工程が何度も止まっている。作業を続ける前に、なぜ止まるかを git・進捗・記録から突き止め、やり方を変える。変えても進まないなら `loop.py block` で理由を残す。
 

@@ -36,6 +36,8 @@ MAX_LAUNCHES = 4                     # launches in a row that never claimed
 STAGES = ['s01-claims', 's02-research', 's03-plan', 's04-bench', 's05-measure', 's06-guide', 's07-guide-review',
           's08-casestudy-deck', 's09-article', 's10-review', 's11-publish', 's12-merge', 's13-feedback']
 PUBLISH = 's11-publish'
+LABELS = dict(zip(STAGES, ['本の読解', '調査', '題材と計画', '実験の準備', '実測', 'ガイドの作成', 'ガイドの点検', 'ケーススタディの作成と点検',
+                           '記事の原稿', '最終レビュー', '公開', '記事のマージ', '道具への反映']))
 
 
 def now():
@@ -267,6 +269,7 @@ def cmd_claim(a):
                 old, st['terminals'] = terminals[:-KEEP_TERMINALS - 1], terminals[-KEEP_TERMINALS - 1:]
             save(st)
     close_terminals(old)
+    rename_tab(handle, f"▶ 本{st['book']} {place(st)}")
     book = next(b for b in q['books'] if b['id'] == st['book'])
     log(f"claim {st['book']} {st['stage']} attempt {st['attempts']} by {sid[:8]}")
     print(json.dumps({'claimed': True, 'mode': 'diagnose' if st['attempts'] >= MAX_ATTEMPTS else 'work', 'stage': st['stage'],
@@ -282,11 +285,50 @@ def owned(a):
     return st
 
 
+def place(st):
+    return f"{STAGES.index(st['stage']) + 1}/{len(STAGES)} {LABELS[st['stage']]}"
+
+
+def rename_tab(handle, title):
+    """Always by handle: without one Orca renames whichever tab has the focus."""
+    if handle and re.fullmatch(r'[\w-]+', handle):
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            subprocess.run(['orca', 'terminal', 'rename', '--terminal', handle, '--title', title], capture_output=True, timeout=20)
+
+
+def closing(st, q, head):
+    """Print the lines the session must show last, so that a finished tab does not look like a stalled one."""
+    t = now().astimezone(JST)
+    tick = t.replace(minute=0, second=0, microsecond=0) + timedelta(minutes=30 * (t.minute // 30 + 1))
+    ok, why = decide(st, q)
+    mine = 'なし'
+    if needs_approval(st, q):
+        after, mine = 'あなたの確認を待って止まる', f"公開前の確認。{st['human'][-1]['what']}"
+    elif st['blocked']:
+        after, mine = '止まっている', st['blocked']
+    elif not st['book']:
+        b = next_book(st, q)
+        start = max(tick, week_start(t) + timedelta(days=7)) if not ok else tick
+        after = f"次の本『{b['title']}』を {start:%m/%d %H:%M} 以降に自動で始める" if b else '残りの本は無い'
+    else:
+        at = max(tick, parse(st['defer_until'])) if st['defer_until'] else tick
+        after = f"{place(st)}。{at:%m/%d %H:%M} ごろ、新しいタブで自動で始まる" + ('' if ok or st['defer_until'] else f'（いまは待ち: {why}）')
+    if mine == 'なし' and st['human']:
+        mine = f"{len(st['human'])} 件（/book-study status で見られる）"
+    print('--- 最後のメッセージの末尾に、次の 4 行をそのまま載せる ---')
+    print(f'**{head}。このタブの役目は終わりました（止まったのではありません）**\n- 次：{after}\n- あなたの作業：{mine}\n- 全体の状況：`/book-study status`')
+    rename_tab(os.environ.get('ORCA_TERMINAL_HANDLE'), '✔ ' + head)
+
+
 def cmd_done(a):
     with locked():
-        st = owned(a)
+        st, q = owned(a), load_queue()
         if a.stage != st['stage']:
             sys.exit(f"current stage is {st['stage']}")
+        head = f"本{st['book']} {place(st)} 完了"
+        ahead = {**st, 'stage': (STAGES + [None])[STAGES.index(st['stage']) + 1]}
+        if needs_approval(ahead, q) and not (a.review and os.path.isfile(a.review)):
+            sys.exit('the user reviews this book next: write the review request (playbook/09) and give it with --review FILE')
         st['history'].append({'book': st['book'], 'stage': st['stage'], 'at': stamp(), 'attempts': st['attempts'], 'note': a.note})
         i = STAGES.index(st['stage']) + 1
         if i < len(STAGES):
@@ -295,12 +337,11 @@ def cmd_done(a):
             st['finished'].append({'id': st['book'], 'at': stamp()})
             st.update(book=None, stage=None)
         st.update(active=None, attempts=0)
-        wait = needs_approval(st, load_queue())
-        if wait:
-            st['human'].append({'at': stamp(), 'what': f"本 {st['book']} の公開前の確認。見るもの: {a.note}。よければ /book-study approve"})
+        if needs_approval(st, q):
+            st['human'].append({'at': stamp(), 'what': f"本 {st['book']} の公開前の確認。説明と見るもの: {os.path.abspath(a.review)} 。よければ /book-study approve"})
         save(st)
     log(f'done {a.stage}: {a.note}')
-    print('next:', 'the user reviews before publishing' if wait else st['stage'] or 'book closed')
+    closing(st, q, head)
     return 0
 
 
@@ -323,6 +364,7 @@ def cmd_yield(a):
         st.update(active=None, attempts=0)
         save(st)
     log('yield: ' + a.note)
+    closing(st, load_queue(), f"本{st['book']} {place(st)} 途中で交代")
     return 0
 
 
@@ -342,6 +384,7 @@ def cmd_defer(a):
         st.update(defer_until=stamp(parse(a.until)), active=None, attempts=0)
         save(st)
     log(f'defer until {a.until}: {a.reason}')
+    closing(st, load_queue(), f"本{st['book']} {place(st)} 待ち")
     return 0
 
 
@@ -390,6 +433,7 @@ def cmd_block(a):
         st['human'].append({'at': stamp(), 'what': '止めた: ' + a.reason})
         save(st)
     log('block: ' + a.reason)
+    closing(st, load_queue(), f"本{st['book']} {place(st)} 停止")
     return 0
 
 
@@ -418,7 +462,7 @@ def cmd_status(a):
     ok, why = decide(st, q)
     done = {f['id'] for f in st['finished']}
     left = [b for b in q['books'] if b['status'] == 'queued' and b['id'] not in done]
-    print(f"いま: {st['book'] or '(本なし)'} {st['stage'] or ''} / 判定: {'開始できる' if ok else '待ち'} ({why})")
+    print(f"いま: {'本' + st['book'] + ' ' + place(st) if st['book'] else '(本なし)'} / 判定: {'開始できる' if ok else '待ち'} ({why})")
     print(f"完了 {len(done)} 冊 / 残り {len(left)} 冊 / 次: {left[0]['title'] if left else 'なし'}")
     for h in st['history'][-5:]:
         print(f"  済 {h['at']} {h['book']} {h['stage']} — {h['note']}")
@@ -562,7 +606,7 @@ def main():
     req = {'required': True}
     add('gate', cmd_gate, (['--dry-run'], {'action': 'store_true'}))
     add('claim', cmd_claim)
-    add('done', cmd_done, (['stage'], {'choices': STAGES}), (['--note'], req))
+    add('done', cmd_done, (['stage'], {'choices': STAGES}), (['--note'], req), (['--review'], {'metavar': 'REQUEST.md'}))
     add('approve', cmd_approve)
     add('yield', cmd_yield, (['--note'], req))
     add('busy', cmd_busy, (['--until'], req), (['--reason'], req))
