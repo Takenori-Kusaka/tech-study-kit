@@ -7,6 +7,7 @@ Standard library only. The gate runs as an Orca automation precheck and never ca
   done        the stage is complete; moves to the next stage or closes the book
   approve     the user has reviewed a book marked review_before_publish; publishing may start
   channel     leave out Qiita or note with a reason, or record a channel that waits for the user
+  hold        Zenn held the article back (its limit): close the stage, it comes out with the next merge
   published   check that the book is out on all five channels
   yield       the stage needs another session; progress was saved
   busy        keep the claim alive until a time (a long run with a silent transcript)
@@ -74,7 +75,7 @@ def load_queue():
 
 def empty():
     return {'paused': True, 'not_before': None, 'book': None, 'stage': None, 'last_book_started': None, 'attempts': 0,
-            'launches': 0, 'defer_until': None, 'blocked': None, 'active': None, 'finished': [], 'approved': [], 'channels': {}, 'human': [], 'history': [], 'terminals': []}
+            'launches': 0, 'defer_until': None, 'blocked': None, 'active': None, 'finished': [], 'approved': [], 'channels': {}, 'held': {}, 'human': [], 'history': [], 'terminals': []}
 
 
 def load():
@@ -276,7 +277,7 @@ def cmd_claim(a):
     log(f"claim {st['book']} {st['stage']} attempt {st['attempts']} by {sid[:8]}")
     print(json.dumps({'claimed': True, 'mode': 'diagnose' if st['attempts'] >= MAX_ATTEMPTS else 'work', 'stage': st['stage'],
                       'attempt': st['attempts'], 'kit': KIT.replace('\\', '/'), 'book': book, 'settings': q['settings'],
-                      'human': st['human']}, ensure_ascii=False, indent=1))
+                      'held': st['held'], 'human': st['human']}, ensure_ascii=False, indent=1))
     return 0
 
 
@@ -332,7 +333,7 @@ def cmd_done(a):
         if needs_approval(ahead, q) and not (a.review and os.path.isfile(a.review)):
             sys.exit('the user reviews this book next: write the review request (playbook/09) and give it with --review FILE')
         if a.stage == 's12-merge':
-            missing = {c: why for c, why in unpublished(slug_of(st, q), q).items() if c not in st['channels'].get(st['book'], {})}
+            missing = {c: why for c, why in unpublished(slug_of(st, q), q).items() if c not in {**st['channels'].get(st['book'], {}), **dict.fromkeys(st['held'].get(st['book'], []))}}
             if missing:
                 sys.exit('not published yet: ' + '; '.join(f'{c} ({why})' for c, why in missing.items()))
         st['history'].append({'book': st['book'], 'stage': st['stage'], 'at': stamp(), 'attempts': st['attempts'], 'note': a.note})
@@ -477,6 +478,8 @@ def cmd_status(a):
     print(f'  Docswell のまとめ公開を待つスライド: {len(waiting)} 件')
     for c, why in st['channels'].get(st['book'], {}).items():
         print(f'  出さない・待ちの媒体 {c}: {why}')
+    for b, cs in st['held'].items():
+        print(f"  次のマージで公開される待ち: 本{b} {', '.join(cs)}")
     for i, h in enumerate(st['human']):
         print(f"  人の作業 {i}: {h['what']}")
     return 0
@@ -581,11 +584,37 @@ def cmd_channel(a):
     return 0
 
 
+def cmd_hold(a):
+    with locked():
+        st, q = owned(a), load_queue()
+        if st['stage'] != 's12-merge':
+            sys.exit('hold is for s12-merge')
+        missing = {c: why for c, why in unpublished(slug_of(st, q), q).items() if c not in st['channels'].get(st['book'], {})}
+        # the social posts wait for the Zenn page, so they are held with it; anything else is a failure of its own
+        other = [c for c in missing if c not in ('zenn', 'linkedin', 'bluesky') or 'manuscript' in missing[c]]
+        if missing.get('zenn') != 'the page does not open' or other:
+            sys.exit('not a held Zenn article: ' + '; '.join(f'{c} ({why})' for c, why in missing.items()))
+        st['held'][st['book']] = sorted(missing)
+        save(st)
+    log(f"held {st['book']}: {', '.join(sorted(missing))} until the next merge to main")
+    return 0
+
+
 def cmd_published(a):
     q = load_queue()
-    missing = unpublished(a.slug or slug_of(load(), q), q)
+    book = a.book or load()['book']
+    missing = unpublished(a.slug or next(b['slug'] for b in q['books'] if b['id'] == book), q)
     for c in CHANNELS:
         print(c, 'MISSING: ' + missing[c] if c in missing else 'ok')
+    if not a.slug:
+        with locked():
+            st = load()
+            if book in st['held']:
+                st['held'][book] = [c for c in st['held'][book] if c in missing]
+                if not st['held'][book]:
+                    del st['held'][book]
+                    log(f'held channels of {book} are out')
+                save(st)
     return 1 if missing else 0
 
 
@@ -716,7 +745,8 @@ def main():
     add('done', cmd_done, (['stage'], {'choices': STAGES}), (['--note'], req), (['--review'], {'metavar': 'REQUEST.md'}))
     add('approve', cmd_approve)
     add('channel', cmd_channel, (['name'], {'choices': CHANNELS}), (['action'], {'choices': ['skip', 'wait']}), (['--reason'], req))
-    add('published', cmd_published, (['--slug'], {}))
+    add('hold', cmd_hold)
+    add('published', cmd_published, (['--slug'], {}), (['--book'], {}))
     add('yield', cmd_yield, (['--note'], req))
     add('busy', cmd_busy, (['--until'], req), (['--reason'], req))
     add('defer', cmd_defer, (['--until'], req), (['--reason'], req))

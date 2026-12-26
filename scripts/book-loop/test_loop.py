@@ -119,6 +119,27 @@ class Schedule(Base):
         self.assertEqual(self.run_('done', 's12-merge', '--note', 'ok')[0], 0)
         self.assertIn('linkedin が未投稿', loop.load()['human'][0]['what'])
 
+    def test_zenn_limit_does_not_stop_the_round(self):
+        for s in loop.STAGES[:loop.STAGES.index('s12-merge')]:
+            self.run_('claim')
+            self.run_('done', s, '--note', 'ok')
+        self.run_('claim')
+        page = 'the page does not open'
+        for bad in ({'linkedin': 'not in the ledger'}, {'zenn': page, 'note': page}, {'zenn': 'no manuscript on main'}):
+            self.unpublished.return_value = bad
+            self.assertEqual(self.run_('hold')[0], 1, bad)
+        self.unpublished.return_value = {'zenn': page, 'linkedin': 'not in the ledger', 'bluesky': 'not in the ledger'}
+        self.assertEqual(self.run_('hold')[0], 0)
+        self.assertEqual(self.run_('done', 's12-merge', '--note', 'ok')[0], 0)
+        self.assertEqual(loop.load()['human'], [])
+        self.assertIn('"held"', self.run_('claim')[1])
+        self.unpublished.return_value = {'bluesky': 'x'}
+        self.run_('published', '--book', '01')
+        self.assertEqual(loop.load()['held'], {'01': ['bluesky']})
+        self.unpublished.return_value = {}
+        self.run_('published', '--book', '01')
+        self.assertEqual(loop.load()['held'], {})
+
     def test_a_finished_stage_says_what_comes_next(self):
         self.run_('claim')
         self.assertEqual(self.rename.call_args[0][1], '▶ 本01 1/13 本の読解')

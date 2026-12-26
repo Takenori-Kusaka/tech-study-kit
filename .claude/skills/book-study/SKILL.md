@@ -22,7 +22,7 @@ argument-hint: auto | status | pause | resume | approve | docswell
 
 見ている人はいない。質問せず、計画の承認も待たない（AskUserQuestion はフックが止める。EnterPlanMode は使わない）。
 
-1. `loop.py claim` を実行する。`claimed: false` なら、何もせずに終わる。ほかのセッションが動いている
+1. `loop.py claim` を実行する。`claimed: false` なら、何もせずに終わる。ほかのセッションが動いている。出力の `held` に本があれば、その本ごとに `loop.py published --book <id>` を 1 回流す（Zenn の上限で待っていた記事が出たかの確認。まだでも、自分の工程を進める）
 2. 読む：`playbook/09-book-rounds.md`（自分の工程）、`playbook/10-unattended-defaults.md`、`playbook/08-lessons.md`、`principles/README.md` から工程に要るもの。続いて `<slug>-guide/research/plan.md` の「進捗」と `research/decisions.md`、git のログ
 3. タブの名前は `loop.py` が付ける。自分で `orca terminal rename` を使わない（`--terminal` を省くと、ユーザーが見ている別のタブの名前が変わる）
 4. 受け取った 1 工程だけを行う。リポジトリは `E:/Github/<slug>-guide` と `E:/Github/<slug>-casestudy`。s01 で作る（`playbook/01`「新しいリポジトリを立ち上げる」。公開は s11 まで手元だけ）

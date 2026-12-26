@@ -29,7 +29,7 @@
 | s09-article | 公開後の URL を先に決め、publishing-hub の作業用の枝に 5 媒体（Zenn・Qiita・note・LinkedIn・Bluesky）の原稿を書く（`prompts/article-writer.md`）。push しない | `npm run check` が review の段と、未公開のリンク以外 0 |
 | s10-review | 原稿ごとの査読と、**公開物の全部を通した最終レビュー**（下の「レビュー」）。直して、直した箇所を見せ直す | 「高」「中」0。`npm run ci` が、未公開のリンク以外 0。**ここまで何も外に出していない** |
 | s11-publish | 「公開の条件」を確かめ、まとめて出す：GitHub・Pages → 記事の PR → Docswell の公開待ちに積む | Pages の URL が 200 で枚数が一致。記事のリンクが全部開ける。PR の CI が緑 |
-| s12-merge | `loop.py merge` でマージし、5 媒体の公開を確かめる | `loop.py published` が 5 媒体とも `ok`。欠けていると工程を閉じられない |
+| s12-merge | `loop.py merge` でマージし、5 媒体の公開を確かめる | `loop.py published` が 5 媒体とも `ok`。Zenn の上限で止まったときだけ、`loop.py hold` で次のマージ待ちにして閉じてよい |
 | s13-feedback | レビューの指摘と学びを、作る側・点検する側の道具へ戻す。`examples/projects.md` に 1 行。片付け | 下の「学びの戻し方」 |
 
 s05 を s06 の前に置く。ガイドの推奨は、測ってから書く。公開（s11）は、記事まで含めた点検が全部終わってから。先に出したスライドが、未公開の記事を指す状態を作らない（2026-12-26 のユーザーの決定）。
@@ -50,6 +50,10 @@ Zenn・Qiita・note・LinkedIn・Bluesky の全部に出すのが既定（2026-1
 - 外してよいのは、本の題材が合わない Qiita と note だけ。s10 までに `loop.py channel qiita skip --reason "<理由>"` と `decisions.md` に残し、publishing-hub の `lint/policies/channels.json` の `exempt` にも同じ理由を書き（無いと CI の `channels` が止める）、公開前の確認の依頼にも書く。「時間が無い」「原稿が検査に落ちる」は理由にならない。Qiita に載せるコードが無いときも、測り方の道具や検査のコードで書けないかを先に考える
 - `loop.py merge` は、原稿が無い・公開のスイッチが立っていない媒体があると、マージしない
 - マージの後、投稿の処理が終わるのを待って `loop.py published` で確かめる。Zenn・Qiita・note は開けるか、LinkedIn・Bluesky は投稿の台帳を見る。欠けていたら、ワークフローの記録を読み、手動の起動でやり直す（publishing-hub の `AGENTS.md`）。反映に時間がかかるだけなら `loop.py defer`
+- **Zenn は、公開できる本数の上限に当たることがある。異常ではない**（2026-12-26 のユーザーの前提）。止まった記事は、上限が解けた後の `main` への次のマージで出る。LinkedIn と Bluesky は、Zenn のページが開くまで投稿されず、開いた後の毎日の定期実行で出る
+  - マージから 30 分たっても Zenn だけが開かなければ（SNS はそれを待っている状態）、`loop.py hold` で「次のマージ待ち」と記録し、工程を閉じて先へ進む。公開のためだけの空のマージはしない。Qiita・note が欠けているときは `hold` できない。別の失敗なので直す
+  - 待ちが残っている間は、次からのセッションが始めに `loop.py published --book <id>` で確かめる。出ていれば記録から消える
+  - Qiita と note は先に出るので、その間、Zenn へのリンクは開けない。原稿には GitHub のガイドへのリンクも必ず入れる
 - トークンの期限切れのように人にしか直せないときだけ、`loop.py channel <媒体> wait --reason "<何をしてほしいか>"`。人の作業に残り、PushNotification で知らせる
 
 ### レビュー
