@@ -13,7 +13,10 @@ Sources (the only allowed facts): the guide repo (README, deck text, research/no
 case-study repo (README, results/summary.md, results/*.json, catalog docs). Count numbers from the result
 files, say what a count counts, keep conditions attached to numbers, distinguish real products from mocks,
 label untested recommendations, and do not claim artefacts that do not exist.
-Content: problem and incidents, what the guide covers, case-study headline results (baseline vs emphasis vs
+Claim first: <読み手／読んだ後にできること／主張 1 文／支える点 3 つまで。承認済みのもの>. Every section must support
+the claim, in the order of the reader's questions, not the order of the work. Leave out anything that does not
+support it, however costly it was to obtain; state each caveat once.
+Candidate content (use only what supports the claim): problem and incidents, what the guide covers, case-study headline results (baseline vs emphasis vs
 deferral, ablation insight), the appendix and how to use it, limitations, links (web slides, Docswell embed,
 both repos, the xlsx). Set publication switches on the branch (Zenn published: true; Qiita private: false;
 note status: ready; SNS status: ready) — publishing happens only when the human merges.
