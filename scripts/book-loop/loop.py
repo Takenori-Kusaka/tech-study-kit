@@ -11,11 +11,11 @@ Standard library only. The gate runs as an Orca automation precheck and never ca
   human       add / clear an item only the owner can do
   block       stop until the owner resumes
   pause / resume / status
-  merge       check an article pull request against the rules, then merge it
+  merge       check a pull request of the current book against the rules, then merge it
   docswell    collect slides for the next batch upload (needs the owner's login), list them, or mark one as done
   hook-ask    PreToolUse hook: refuses AskUserQuestion in a claimed (unattended) session
 """
-import argparse, contextlib, glob, json, os, re, subprocess, sys, time
+import argparse, contextlib, glob, json, os, re, subprocess, sys, tempfile, time
 from datetime import datetime, timedelta, timezone
 
 KIT = os.environ.get('BOOK_LOOP_KIT') or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -451,18 +451,53 @@ def run(*cmd, cwd=None):
     return r.stdout
 
 
+# These two repositories have no CI, so their own checks run here on the exact commit that will be merged.
+# Files that define the checks or the licence stay with the owner.
+TOOL_REPOS = {
+    'kusaka-ai-skills': (['node scripts/lint-skills.mjs'], r'\.github/.*|LICENSE.*|scripts/lint-skills\.mjs'),
+    'kusaka-brand': (['npm ci --silent', 'npm run check'], r'\.github/.*|LICENSE.*|scripts/check-contrast\.mjs'),
+}
+
+
+def tool_problems(pr, files, slug, protected):
+    out = [p for p in merge_problems({**pr, 'statusCheckRollup': [{'name': 'validate', 'conclusion': 'SUCCESS'}]}, files, slug, True)
+           if not p.startswith('files outside')]
+    out += [f"check not green: {c.get('name') or c.get('context')}" for c in pr['statusCheckRollup'] or []
+            if (c.get('conclusion') or c.get('state')) not in ('SUCCESS', 'SKIPPED', 'NEUTRAL')]
+    kept = [f for f in files if re.fullmatch(protected, f)]
+    return out + (['the owner decides changes to: ' + ', '.join(kept)] if kept else [])
+
+
+def run_checks(path, sha, commands):
+    tree = tempfile.mkdtemp(prefix='book-merge-')
+    try:
+        run('git', '-c', 'core.autocrlf=false', 'worktree', 'add', '-q', '--detach', tree, sha, cwd=path)  # checks compare bytes
+        for c in commands:
+            r = subprocess.run(c, cwd=tree, shell=True, capture_output=True, text=True, encoding='utf-8', errors='replace')
+            if r.returncode:
+                return [f'{c} failed: {(r.stdout + r.stderr).strip()[-600:]}']
+        return []
+    finally:
+        subprocess.run(['git', 'worktree', 'remove', '--force', tree], cwd=path, capture_output=True)
+
+
 def cmd_merge(a):
     st, q = owned(a), load_queue()
-    if st['stage'] != 's12-merge' or not q['settings']['auto_merge'].get('publishing-hub'):
+    hub = a.repo == 'publishing-hub'
+    if st['stage'] != ('s12-merge' if hub else 's13-feedback') or not q['settings']['auto_merge'].get(a.repo):
         sys.exit('auto merge is not allowed here')
     slug = next(b['slug'] for b in q['books'] if b['id'] == st['book'])
-    repo = q['settings']['publishing_hub_repo']
-    hub = q['settings']['publishing_hub_path']
+    repo = q['settings']['publishing_hub_repo'].split('/')[0] + '/' + a.repo
+    path = os.path.join(os.path.dirname(q['settings']['publishing_hub_path']), a.repo)
     fields = 'state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid,mergeable,statusCheckRollup'
     pr = json.loads(run('gh', 'pr', 'view', str(a.pr), '-R', repo, '--json', fields))
-    files = run('gh', 'api', '--paginate', f'repos/{repo}/pulls/{a.pr}/files', '--jq', '.[] | .filename, (.previous_filename // empty)').split()
-    run('git', 'fetch', '-q', 'origin', 'main', cwd=hub)
-    problems = merge_problems(pr, files, slug, MARKER in run('git', 'show', 'origin/main:AGENTS.md', cwd=hub))
+    files = run('gh', 'api', '--paginate', f'repos/{repo}/pulls/{a.pr}/files', '--jq', '.[] | .filename, (.previous_filename // empty)').splitlines()
+    run('git', 'fetch', '-q', 'origin', 'main', f'pull/{a.pr}/head', cwd=path)
+    if hub:
+        problems = merge_problems(pr, files, slug, MARKER in run('git', 'show', 'origin/main:AGENTS.md', cwd=path))
+    else:
+        commands, protected = TOOL_REPOS[a.repo]
+        problems = tool_problems(pr, files, slug, protected) or run_checks(path, pr['headRefOid'], commands)
     if problems:
         print('NOT MERGED\n- ' + '\n- '.join(problems))
         return 1
@@ -470,7 +505,7 @@ def cmd_merge(a):
         print('would merge')
         return 0
     run('gh', 'pr', 'merge', str(a.pr), '-R', repo, '--merge', '--match-head-commit', pr['headRefOid'])
-    log(f'merged PR {a.pr} at {pr["headRefOid"][:8]}')
+    log(f'merged {a.repo} PR {a.pr} at {pr["headRefOid"][:8]}')
     print('merged')
     return 0
 
@@ -512,7 +547,8 @@ def main():
     add('pause', cmd_pause)
     add('resume', cmd_resume, (['--not-before'], {}))
     add('status', cmd_status)
-    add('merge', cmd_merge, (['--pr'], {'type': int, 'required': True}), (['--dry-run'], {'action': 'store_true'}))
+    add('merge', cmd_merge, (['--repo'], {'choices': ['publishing-hub', *TOOL_REPOS], 'default': 'publishing-hub'}),
+        (['--pr'], {'type': int, 'required': True}), (['--dry-run'], {'action': 'store_true'}))
     add('hook-ask', cmd_hook_ask)
     a = p.parse_args()
     sys.exit(a.fn(a))

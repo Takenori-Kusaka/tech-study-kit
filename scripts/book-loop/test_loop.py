@@ -203,6 +203,14 @@ class Merge(unittest.TestCase):
         for change, files, rule in bad:
             self.assertTrue(loop.merge_problems({**self.PR, **change}, files, 'ops-x', rule), (change, files[-1:], rule))
 
+    def test_tool_repositories(self):
+        protected = loop.TOOL_REPOS['kusaka-ai-skills'][1]
+        pr = {**self.PR, 'statusCheckRollup': []}
+        self.assertEqual(loop.tool_problems(pr, ['plugins/slides/skills/slide-deck/SKILL.md'], 'ops-x', protected), [])
+        self.assertTrue(loop.tool_problems(pr, ['scripts/lint-skills.mjs'], 'ops-x', protected))
+        self.assertTrue(loop.tool_problems({**pr, 'headRefName': 'main'}, ['README.md'], 'ops-x', protected))
+        self.assertTrue(loop.tool_problems({**pr, 'statusCheckRollup': [{'name': 'x', 'conclusion': 'FAILURE'}]}, ['README.md'], 'ops-x', protected))
+
 
 if __name__ == '__main__':
     unittest.main()

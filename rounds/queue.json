@@ -8,8 +8,8 @@
   "books_dir": "E:/Github/tech-study-kit/books",
   "auto_merge": {
    "publishing-hub": true,
-   "kusaka-ai-skills": false,
-   "kusaka-brand": false
+   "kusaka-ai-skills": true,
+   "kusaka-brand": true
   }
  },
  "books": [

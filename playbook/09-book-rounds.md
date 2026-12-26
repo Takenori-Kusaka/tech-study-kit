@@ -105,7 +105,7 @@ Claude Code に資料を作らせ、道具と本の知識でどこまで良く�
 ## 学びの戻し方（s13）
 
 - **キット**：考え方は `principles/`、手順は `playbook/`、つまずきは `playbook/08`。次の回で同じ失敗を防ぐものだけ。`main` に push する
-- **kusaka-ai-skills・kusaka-brand**：実測で効いた規則だけを、数字と実験のコミットを添えて PR にする。1 PR に 1 つの主題。それぞれのリポジトリの規約に従う。マージの扱いは `queue.json` の `auto_merge`
+- **kusaka-ai-skills・kusaka-brand**：実測で効いた規則だけを、数字と実験のコミットを添えて PR にする。1 PR に 1 つの主題。それぞれのリポジトリの規約（kusaka-ai-skills の `docs/design-policy.md`、kusaka-brand の `brand/07-governance.md` の BDR・版・CHANGELOG）に従う。ブランチは `feat/book-<slug>`。規則を足すだけでなく、効かなかった規則を削る案も出す。別の担当の点検を通し、記録を PR に載せてから、`loop.py merge --repo <名前> --pr <番号>` でマージする（2026-12-26 のユーザーの決定）。検査の道具とライセンスを変える PR は、ユーザーがマージする。作業は `git worktree` で分け、手元の本体のフォルダに触らない
 - **前の回**：公開済みの回の誤りを見つけたら、`human` に登録する。勝手に直し始めない
 - `research/decisions.md` の「次の回でも同じ」判断は、[10](10-unattended-defaults.md) に移す
 - 片付け：コンテナとボリューム、`node_modules`、`.tmp` を消す。自分がこの回で作ったものだけを消す
