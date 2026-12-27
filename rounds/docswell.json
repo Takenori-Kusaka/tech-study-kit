@@ -1,0 +1,44 @@
+[
+ {
+  "repo": "ai-slide-layout-basics-guide",
+  "pdf": "slides/ai-slide-layout-basics-guide.pdf",
+  "title": "AI に作らせるスライドの見た目",
+  "description": "Claude Code などの AI に PowerPoint の資料を作らせるとき、フォント・行間・余白・揃え・色の決まりを、指示の文・チェック・人のどこに置くか。Claude に 550 本の資料を作らせた実測と、値の根拠から整理した 71 枚です。\n\nWeb 版（発表者ノートつき）：https://takenori-kusaka.github.io/ai-slide-layout-basics-guide/\nリポジトリ：https://github.com/Takenori-Kusaka/ai-slide-layout-basics-guide\n実測とチェックの道具：https://github.com/Takenori-Kusaka/ai-slide-layout-basics-casestudy\n\n出発点にした本：高橋佑磨・片山なつ『伝わるデザインの基本 増補改訂3版』（技術評論社、2021 年）。調査と実測は 2026 年 12 月。人の読みやすさは測っていません。生成 AI（Claude Code）を使って作りました。",
+  "tags": [
+   "生成AI",
+   "ClaudeCode",
+   "PowerPoint",
+   "資料作成",
+   "デザイン"
+  ],
+  "web_url": "https://takenori-kusaka.github.io/ai-slide-layout-basics-guide/",
+  "articles": [
+   "https://zenn.dev/takenori_kusaka/articles/ai-slide-layout-basics-guide"
+  ],
+  "book": "01",
+  "added": "2026-12-27T12:15+09:00",
+  "docswell_url": null,
+  "status": "waiting"
+ },
+ {
+  "repo": "ai-slide-layout-basics-casestudy",
+  "pdf": "slides/ai-slide-layout-basics-casestudy.pdf",
+  "title": "AI に 550 本作らせて測った、見た目の決まり",
+  "description": "同じ文書から、見た目の決まりの渡し方だけを変えて AI に資料を作らせ、破られた割合を計算で数えた記録です。結果、採点の誤り、自分のチームで測る手順を 36 枚にまとめました。\n\nWeb 版（発表者ノートつき）：https://takenori-kusaka.github.io/ai-slide-layout-basics-casestudy/\nリポジトリ（実験のコード、結果、チェックの道具）：https://github.com/Takenori-Kusaka/ai-slide-layout-basics-casestudy\nガイド：https://github.com/Takenori-Kusaka/ai-slide-layout-basics-guide\n\n出発点にした本：高橋佑磨・片山なつ『伝わるデザインの基本 増補改訂3版』（技術評論社、2021 年）。調査と実測は 2026 年 12 月。人の読みやすさは測っていません。生成 AI（Claude Code）を使って作りました。",
+  "tags": [
+   "生成AI",
+   "ClaudeCode",
+   "PowerPoint",
+   "資料作成",
+   "実験"
+  ],
+  "web_url": "https://takenori-kusaka.github.io/ai-slide-layout-basics-casestudy/",
+  "articles": [
+   "https://zenn.dev/takenori_kusaka/articles/ai-slide-layout-basics-guide"
+  ],
+  "book": "01",
+  "added": "2026-12-27T12:15+09:00",
+  "docswell_url": null,
+  "status": "waiting"
+ }
+]
