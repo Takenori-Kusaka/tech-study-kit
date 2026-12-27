@@ -39,7 +39,7 @@
 | 試作・量産 | 書き手への依頼で、読むものの 1 番目に入れる。語は「言葉」の表から選び、量は「使える時間」に合わせる |
 | 読者役の点検 | 点検の担当が最初に読み込み、その人物としてスライドの画像だけを読む |
 
-スライドの道具と書き手の規則の正本は、publishing-hub の `/slide-deck` スキルと `docs/slides*.md` にある。新しい回は、そこから複製する（直近の回のリポジトリの複製が古ければ、publishing-hub の側を見る）。
+スライドの道具と書き手の規則の正本は、[kusaka-ai-skills](https://github.com/Takenori-Kusaka/kusaka-ai-skills) のスキル `slide-deck`（`plugins/slides/skills/slide-deck/`）にある。新しい回は、そこから `.claude/skills/slide-deck/` に写して使う（写した版を `manifest.json` に残す。写しは、回のリポジトリで直さない）。見た目の正本は kusaka-brand で、回のリポジトリには `brand/` に写す。下のコマンドは、`deck/lib.js` を使う以前の回のもの。スキル `slide-deck` を使う回のコマンドは、スキルの `references/setup.md` にある。
 
 ```bash
 cd E:/Github/<slug>-guide/deck && npm ci           # 初回だけ
