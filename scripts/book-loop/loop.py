@@ -495,7 +495,24 @@ def allowed(path, slug):
     return '..' not in path and any(re.fullmatch(p, path) for p in (
         rf'articles/{s}[\w.-]*', rf'platforms/(note|qiita)/public/{s}[\w.-]*', rf'social/posts/{s}[\w.-]*',
         rf'images/(slides/)?{s}[\w-]*/[\w./-]+', rf'images/social-cards/{s}[\w./-]*', rf'docs/records/reviews/[a-z]+--{s}[\w-]*/[\w.-]+',
-        rf'lint/(terms|claims)/{s}[\w-]*\.(yaml|json)', r'lint/policies/review\.json'))
+        rf'lint/(terms|claims)/{s}[\w-]*\.(yaml|json)', r'lint/policies/(review|prose)\.json'))  # prose.json: see prose_problems
+
+
+PROSE = 'lint/policies/prose.json'
+
+
+def prose_problems(before, after, slug, rule):
+    """The document-type table may change only by entries for this book. before / after: the file at the merge base and at the commit to merge."""
+    out = [] if PROSE in rule else [f'the auto-merge rule in AGENTS.md on main does not cover {PROSE} yet']
+    try:
+        old, new = json.loads(before), json.loads(after)
+        a, b = old.pop('types'), new.pop('types')
+    except (ValueError, KeyError, AttributeError):
+        return out + [f'{PROSE}: cannot be read']
+    if old != new:
+        out.append(f'{PROSE}: changes more than the document types')
+    other = [k for k in sorted({*a, *b}) if a.get(k) != b.get(k) and not (allowed(k, slug) and re.match('articles/|platforms/|social/posts/', k))]
+    return out + ([f'{PROSE}: document types of other manuscripts: ' + ', '.join(other[:8])] if other else [])
 
 
 CHANNELS = ('zenn', 'qiita', 'note', 'linkedin', 'bluesky')
@@ -697,7 +714,11 @@ def cmd_merge(a):
         left_out = st['channels'].get(st['book'], {})
         # the hub's own check wants the reason for a skipped channel in this file
         mine = [f for f in files if not (left_out and f == 'lint/policies/channels.json')]
-        problems = merge_problems(pr, mine, slug, MARKER in run('git', 'show', 'origin/main:AGENTS.md', cwd=path))
+        rule = next((x for x in run('git', 'show', 'origin/main:AGENTS.md', cwd=path).splitlines() if MARKER in x), '')
+        problems = merge_problems(pr, mine, slug, bool(rule))
+        if PROSE in files:
+            base = run('git', 'merge-base', 'origin/main', pr['headRefOid'], cwd=path).strip()
+            problems += prose_problems(*(run('git', 'show', f'{c}:{PROSE}', cwd=path) for c in (base, pr['headRefOid'])), slug, rule)
         on = switched_on(drafts(path, pr['headRefOid'], slug))
         problems += [f'{c}: no manuscript with its switch on' for c in CHANNELS if c not in on and c not in left_out]
     else:

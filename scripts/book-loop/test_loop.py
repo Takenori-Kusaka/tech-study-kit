@@ -279,6 +279,19 @@ class Merge(unittest.TestCase):
         for change, files, rule in bad:
             self.assertTrue(loop.merge_problems({**self.PR, **change}, files, 'ops-x', rule), (change, files[-1:], rule))
 
+    def test_prose_policy_takes_only_this_books_types(self):
+        rule = 'book-study-auto-merge ... lint/policies/prose.json'
+        old = {'types': {'articles/other.md': '解説'}, 'max': 3}
+        def check(new, rule=rule): return loop.prose_problems(json.dumps(old), json.dumps(new), 'ops-x', rule)
+        mine = {**old['types'], 'articles/ops-x-guide.md': '解説', 'social/posts/ops-x-2027-01.yaml': '告知'}
+        self.assertEqual(check({**old, 'types': mine}), [])
+        self.assertTrue(check({**old, 'types': mine}, 'book-study-auto-merge'))      # the owner's rule must name the file
+        self.assertTrue(check({'types': mine, 'max': 9}))                            # a loosened limit
+        self.assertTrue(check({**old, 'types': {**mine, 'articles/other.md': '手順'}}))
+        self.assertTrue(check({**old, 'types': {'articles/ops-x-guide.md': '解説'}}))  # dropped another manuscript
+        self.assertTrue(check({'max': 3}))
+        self.assertEqual(loop.merge_problems(self.PR, self.FILES + [loop.PROSE], 'ops-x', True), [])
+
     def test_switches(self):
         social = 'id: a\nstatus: ready\nlinkedin:\n  enabled: true\n  text: |-\n    x\n\n    y\nbluesky:\n  enabled: false\n'
         texts = {'articles/a.md': '---\npublished: true\n---\n', 'platforms/qiita/public/a.md': '---\nprivate: true\n---\nprivate: false\n',

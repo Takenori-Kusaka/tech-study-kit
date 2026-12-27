@@ -49,6 +49,7 @@ Zenn・Qiita・note・LinkedIn・Bluesky の全部に出すのが既定（2026-1
 
 - 外してよいのは、本の題材が合わない Qiita と note だけ。s10 までに `loop.py channel qiita skip --reason "<理由>"` と `decisions.md` に残し、publishing-hub の `lint/policies/channels.json` の `exempt` にも同じ理由を書き（無いと CI の `channels` が止める）、公開前の確認の依頼にも書く。「時間が無い」「原稿が検査に落ちる」は理由にならない。Qiita に載せるコードが無いときも、測り方の道具や検査のコードで書けないかを先に考える
 - `loop.py merge` は、原稿が無い・公開のスイッチが立っていない媒体があると、マージしない
+- 記事の文書の型は、publishing-hub の `lint/policies/prose.json` の `types` に登録する。`loop.py merge` は、このファイルについては、その本の原稿の行を足すことだけを通す（2026-12-27 のユーザーの決定）。ほかの行や上限の値を変えると、マージしない
 - マージの後、投稿の処理が終わるのを待って `loop.py published` で確かめる。Zenn・Qiita・note は開けるか、LinkedIn・Bluesky は投稿の台帳を見る。欠けていたら、ワークフローの記録を読み、手動の起動でやり直す（publishing-hub の `AGENTS.md`）。反映に時間がかかるだけなら `loop.py defer`
 - **Zenn は、公開できる本数の上限に当たることがある。異常ではない**（2026-12-26 のユーザーの前提）。止まった記事は、上限が解けた後の `main` への次のマージで出る。LinkedIn と Bluesky は、Zenn のページが開くまで投稿されず、開いた後の毎日の定期実行で出る
   - マージから 30 分たっても Zenn だけが開かなければ（SNS はそれを待っている状態）、`loop.py hold` で「次のマージ待ち」と記録し、工程を閉じて先へ進む。公開のためだけの空のマージはしない。Qiita・note が欠けているときは `hold` できない。別の失敗なので直す
