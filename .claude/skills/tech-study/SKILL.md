@@ -24,7 +24,7 @@ argument-hint: <調べたい技術スタック・テーマ（例：JWT トーク
 | 7. ケーススタディ | 実験の仕組み（WSL の Docker、`principles/wsl-docker-knowhow.md`）→ N・B・BE と除去実験 → 結果 → スライド → ファクトチェック。一覧表を作るなら `playbook/06` | 題材ごとの重点と見送りの確認 |
 | 8. 公開 | GitHub（公開リポジトリ）、Pages、Docswell（ユーザーがログイン → Claude in Chrome でアップロード） | **公開の承認**（リポジトリごと・媒体ごと） |
 | 9. 記事 | publishing-hub でブランチ → 執筆 → 原稿ごとに別担当の査読 → PR | **PR のマージはユーザー** |
-| 10. 締め | Teams の共有文（`playbook/07` の型。ガイドのリポジトリのリンクを必ず入れる）。新しく得た考え方・教訓をキットの `principles/`・`playbook/08-lessons.md`・`examples/projects.md` に足して push | — |
+| 10. 締め | Teams の共有文（`playbook/07` の型。ガイドのリポジトリのリンクを必ず入れる）。新しく得た考え方・教訓をキットの `principles/`・`playbook/08-lessons.md`・`examples/projects.md` に足して push。手持ちの索引（`kusaka-books`）が隣にあれば、回を足す（`playbook/09` の「学びの戻し方」） | — |
 
 ## ヒアリング（段階 1）
 
