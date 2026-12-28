@@ -154,10 +154,11 @@ Claude Code に資料を作らせ、道具と本の知識でどこまで良く�
   - 語の一覧ではなく、見る観点として書く（「下書き」を禁止語にするのではなく、「作業中の状態が面に出ていないか」を見る）。似た項目があれば、足さずに書き直す
 - **キット**：考え方は `principles/`、手順は `playbook/`、つまずきは `playbook/08`。次の回で同じ失敗を防ぐものだけ。`main` に push する
 - **kusaka-ai-skills・kusaka-brand**：デザインの規則は、実測で効いたものだけを、数字と実験のコミットを添えて PR にする。レビューの指摘から足す観点は、実測が無くてよく、どの指摘から来たかを添える。1 PR に 1 つの主題（枝の名前は同じなので、マージしてから次を作る）。それぞれのリポジトリの規約（kusaka-ai-skills の `docs/design-policy.md`、kusaka-brand の `brand/07-governance.md` の BDR・版・CHANGELOG）に従う。ブランチは `feat/book-<slug>`。規則を足すだけでなく、効かなかった規則を削る案も出す。別の担当の点検を通し、記録を PR に載せてから、`loop.py merge --repo <名前> --pr <番号>` でマージする（2026-12-26 のユーザーの決定）。検査の道具とライセンスを変える PR は、ユーザーがマージする。作業は `git worktree` で分け、手元の本体のフォルダに触らない
-- **索引（`kusaka-books`、非公開）**：隣に clone があれば、公開が済んだ回を足す。無ければ飛ばす。公開済みのものへのリンクと、実測で確かめた主張だけを入れ、台帳（`research/private/`）の中身は入れない
+- **索引（`kusaka-books`、非公開）**：隣に clone があれば、公開が済んだ回を足す。無ければ飛ばす。手元が `main` でなければ（別の作業の枝が出ていることがある）、`git worktree` で `main` を別のフォルダに出して、そこで行う。公開済みのものへのリンクと、実測で確かめた主張だけを入れ、台帳（`research/private/`）の中身は入れない
   1. 実測で決着した主張を 5〜20 件、JSON に書く（形は索引の `docs/adding.md`。「反証」「判定できず」も入れる）
   2. `python ../kusaka-books/kb.py add-round <slug> --guide <slug>-guide --casestudy <slug>-casestudy --article <Zenn の URL> --claims <JSON>`
   3. 検査が「問題なし」で、`git status` に意図したファイルだけがあることを見て、索引のリポジトリでコミットして push する
+  4. Zenn が公開待ちなら、出ている Qiita と note を `--article` で入れて閉じる。Zenn が出たことを確かめたセッションが、あとから Zenn の URL を足す（`--article-title` は 1 回に 1 記事）
 - **前の回**：公開済みの回の誤りを見つけたら、`human` に登録する。勝手に直し始めない
 - `research/decisions.md` の「次の回でも同じ」判断は、[10](10-unattended-defaults.md) に移す
 - 片付け：コンテナとボリューム、`node_modules`、`.tmp` を消す。自分がこの回で作ったものだけを消す
