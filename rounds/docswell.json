@@ -40,5 +40,47 @@
   "added": "2026-12-27T12:15+09:00",
   "docswell_url": null,
   "status": "waiting"
+ },
+ {
+  "repo": "ai-slide-visual-hierarchy-guide",
+  "pdf": "slides/ai-slide-visual-hierarchy-guide.pdf",
+  "title": "AI に作らせるスライドの主役",
+  "description": "Claude Code などの AI に PowerPoint の資料を作らせるとき、いちばん目立つ所を、題で言っていることに合わせるには、どう頼み、何をチェックに任せ、何を人が見るか。測った結果つきの 58 枚です。\n\nWeb 版（発表者ノートつき）：https://takenori-kusaka.github.io/ai-slide-visual-hierarchy-guide/\nリポジトリ：https://github.com/Takenori-Kusaka/ai-slide-visual-hierarchy-guide\n実測と、貼る文・チェックの道具：https://github.com/Takenori-Kusaka/ai-slide-visual-hierarchy-casestudy\n\n出発点にした本：藤田尚俊『パワーポイントスライドデザインのセオリー［改訂新版］』（技術評論社、2023 年）。調査と実測は 2026 年 12 月。採点したのは別の AI で、人の目では測っていません。生成 AI（Claude Code）を使って作りました。",
+  "tags": [
+   "生成AI",
+   "ClaudeCode",
+   "PowerPoint",
+   "資料作成",
+   "デザイン"
+  ],
+  "web_url": "https://takenori-kusaka.github.io/ai-slide-visual-hierarchy-guide/",
+  "articles": [
+   "https://zenn.dev/takenori_kusaka/articles/ai-slide-visual-hierarchy-guide"
+  ],
+  "book": "02",
+  "added": "2026-12-31T03:17+09:00",
+  "docswell_url": null,
+  "status": "waiting"
+ },
+ {
+  "repo": "ai-slide-visual-hierarchy-casestudy",
+  "pdf": "slides/ai-slide-visual-hierarchy-casestudy.pdf",
+  "title": "AI に 360 本作らせて測った、題と目立つ所",
+  "description": "頼み方を変えて AI に資料を作らせ、最初に目が行く所が、題の言うことを示していたかを数えた記録です。結果、数え方の弱点、自分で比べる手順を 31 枚にまとめました。\n\nWeb 版（発表者ノートつき）：https://takenori-kusaka.github.io/ai-slide-visual-hierarchy-casestudy/\nリポジトリ：https://github.com/Takenori-Kusaka/ai-slide-visual-hierarchy-casestudy\nガイド：https://github.com/Takenori-Kusaka/ai-slide-visual-hierarchy-guide\n\n出発点にした本：藤田尚俊『パワーポイントスライドデザインのセオリー［改訂新版］』（技術評論社、2023 年）。調査と実測は 2026 年 12 月。採点したのは別の AI で、人の目では測っていません。生成 AI（Claude Code）を使って作りました。",
+  "tags": [
+   "生成AI",
+   "ClaudeCode",
+   "PowerPoint",
+   "資料作成",
+   "実験"
+  ],
+  "web_url": "https://takenori-kusaka.github.io/ai-slide-visual-hierarchy-casestudy/",
+  "articles": [
+   "https://zenn.dev/takenori_kusaka/articles/ai-slide-visual-hierarchy-guide"
+  ],
+  "book": "02",
+  "added": "2026-12-31T03:17+09:00",
+  "docswell_url": null,
+  "status": "waiting"
  }
 ]
