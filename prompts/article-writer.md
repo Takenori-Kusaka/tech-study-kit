@@ -15,12 +15,16 @@ files, say what a count counts, keep conditions attached to numbers, distinguish
 label untested recommendations, and do not claim artefacts that do not exist.
 Claim first: <読み手／読んだ後にできること／主張 1 文／支える点 3 つまで。承認済みのもの>. Every section must support
 the claim, in the order of the reader's questions, not the order of the work. Leave out anything that does not
-support it, however costly it was to obtain; state each caveat once.
+support it, however costly it was to obtain; state each caveat once, where the main number first appears, together with
+the strictest reading of that number and why you still recommend it.
 Wording (what reviewers kept finding): name things instead of counting them ("the other five", "the 11 rules" mean
 nothing to a reader who has not seen the list); define a number (what, out of how many) where it first appears; put
 the conclusion first in each paragraph; one name per thing, the same name in the article, README and slides; the text
-to copy and the commands must be the shipped files, run in an empty folder; say it when what you recommend differs
-from what was measured; no traces of the making (review rounds, step names, "as noted earlier").
+to copy and the commands must be the shipped files, run in an empty folder; before the first step, say in one sentence the setup that was
+measured (what was given, environment, version) and what it needs to run, and whether a derivative recommends a different
+form; write a causal link ("as a result", "because") only when a result shows it, and check what a tool does in its code or
+output; for each fork in a procedure (it does not improve, an input is missing, another OS) write the next command and run
+it once, or say it is unchecked; no traces of the making (review rounds, step names, "as noted earlier").
 Candidate content (use only what supports the claim): problem and incidents, what the guide covers, case-study headline results (baseline vs emphasis vs
 deferral, ablation insight), the appendix and how to use it, limitations, links (web slides, Docswell embed,
 both repos, the xlsx). Set publication switches on the branch (Zenn published: true; Qiita private: false;
