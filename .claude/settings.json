@@ -1,5 +1,27 @@
 {
+  "permissions": {
+    "deny": [
+      "Edit(/.loop/flows/approvals/**)",
+      "Bash(*flows/approvals*)",
+      "Bash(*.approved.json*)",
+      "Bash(*hook-prompt*)",
+      "PowerShell(*flows*approvals*)",
+      "PowerShell(*.approved.json*)",
+      "PowerShell(*hook-prompt*)"
+    ]
+  },
   "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/flows/publish/actions.py\" hook-prompt",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "AskUserQuestion",

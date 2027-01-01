@@ -11,7 +11,31 @@ git status --short   # 書籍の PDF・本文、鍵、make.sh のローカルパ
 
 README に：ガイド・ケーススタディ・一覧表の相互リンク、調査日、限界、ライセンス（文章 CC BY 4.0／コード MIT）、生成 AI の利用の開示。件数は結果のファイルから数える。
 
-## GitHub と Pages
+## 公開の流れ（`/tech-study` の GitHub と Pages）
+
+点検 → ユーザーの承認 → 公開 → 反映の確認を、[Lightflow](https://github.com/google/lightflow) が順に進める（`flows/publish/`）。ガイドとケーススタディの点検（[04](04-factcheck.md)）を終え、`docs/` を作り、`main` にコミットしてから始める。書籍の回は使わない（`loop.py` のまま）。
+
+```bash
+bash scripts/flow.sh start --lightflow=flows/publish --log_id=publish-<slug> --payload='{"slug":"<slug>"}'
+bash scripts/flow.sh resume --log_id=publish-<slug>                       # 直した後、承認の後、反映待ちの後
+bash scripts/flow.sh rewind --log_id=publish-<slug> --from_stage=check    # 点検の後に中身を変えたとき、公開後に出し直すとき。続けて resume
+```
+
+| 段 | 通る条件 |
+| --- | --- |
+| check | 2 つのリポジトリとも：点検の記録（`reviews.mjs`）に全指摘の採否があり、今の原稿の版である。はみ出し・重なり 0。原稿の検査のエラー 0。Web 版の枚数が原稿と同じ。`prepublish_check.py` が問題 0。`main` にコミット済み。ガイドに `reviews/expert*.md` がある |
+| approval | **ユーザー本人**が「公開を承認 `<slug>`」とだけ入力した（フックが記録する）。点検し直したら、承認も取り直す |
+| publish | 点検した版のまま。リポジトリが無ければ公開で作り、push し、Pages を有効にする |
+| live | Web 版の `index.html` が、手元のコミットと同じ |
+
+- PowerPoint を使い、終わると PowerPoint を閉じる。**始める前に、ユーザーが開いている資料が無いかを確かめる**
+- 終了コード 5 は待ち（承認か反映）、1 は差し戻し。差し戻しは理由を直して `resume`
+- 承認を求めるときは、点検の結果（枚数、残した指摘）と、出る URL を見せる。Claude が承認の記録を作らない
+- 流れを通さずに `gh` や `git push` を直接使えば、公開はできてしまう。うっかりを防ぐ仕組みで、守りの壁ではない
+- 内容が正しいかは見ない。見るのは、点検の記録がそろっているか
+- 試用中：回の終わりに、差し戻しの回数と、手で助けた回数を `plan.md` の「進捗」に書く。次に広げるかは、それで決める
+
+## GitHub と Pages（流れを使わないとき）
 
 ```bash
 gh repo create <owner>/<slug>-guide --public --description "..." --source . --remote origin --push

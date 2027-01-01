@@ -1,0 +1,35 @@
+# 点検 → 公開の承認 → 公開。動かし方は playbook/07-publish.md「公開の流れ」
+name: publish
+strict_expressions: true
+actions:
+  - {id: check, python_import: actions.check}
+  - {id: approval, python_import: actions.approval}
+  - {id: publish, python_import: actions.publish}
+  - {id: live, python_import: actions.live}
+stages:
+  # One stage on purpose: a fix for one check can break another, and a resume does not rerun finished stages.
+  - name: check
+    description: 点検の記録・版面・原稿・公開前の検査を、今のコミットで確かめる
+    python_action: {action_id: check}
+  # A polling stage, not an operator_action: an operator gate can be resolved by the agent itself.
+  - name: approval
+    description: ユーザー本人の「公開を承認 <slug>」を待つ
+    run_after: [check]
+    polling_policy:
+      poll_tick_action: {action_id: approval}
+      condition: "payload.outputs.approval.approved == true"
+      max_attempts: 1  # look once and hand back; the user may answer hours later
+      waiting_instructions_template: "点検の結果と、公開するもの・URL をユーザーに見せ、よければ「公開を承認 ${payload.slug}」とだけ入力してもらう。入力されたら resume する"
+  - name: publish
+    description: GitHub と Pages に出す
+    run_after: [approval]
+    effects: ["GitHub に公開リポジトリを作る・push する", "GitHub Pages を有効にする"]
+    python_action: {action_id: publish}
+  - name: live
+    description: Web 版が手元と一致するまで待つ
+    run_after: [publish]
+    polling_policy:
+      poll_tick_action: {action_id: live}
+      condition: "payload.outputs.live.waiting == ''"
+      interval_seconds: 20
+      timeout_seconds: 480

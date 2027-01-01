@@ -36,6 +36,7 @@ Claude Code で `/tech-study <調べたい技術スタック・テーマ>`（例
 - [.claude/skills/tech-study/SKILL.md](.claude/skills/tech-study/SKILL.md) — `/tech-study` スキル（段階と関門、ヒアリングの進め方、brief・plan の型）
 - [CLAUDE.md](CLAUDE.md) — 作業ディレクトリとしての約束
 - [principles/](principles/) — ベースとなる考え方（調査・ガイドの設計・ケーススタディ・検証の指針・WSL と Docker のノウハウ・進め方）
+- [flows/publish/](flows/publish/) — 点検 → 承認 → 公開の流れ（Lightflow。動かし方は [playbook/07](playbook/07-publish.md)）。`scripts/flow.sh` で動かす
 - `scripts/install-skill.sh` — キットの外でも `/tech-study` を使いたいときだけ
 - [examples/projects.md](examples/projects.md) — これまでの成果物と、それぞれで学んだこと
 
