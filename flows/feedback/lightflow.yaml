@@ -1,0 +1,29 @@
+# 学びを戻す：仕分け → 索引 → PR の決着 → 締め。動かし方は playbook/11-feedback.md
+name: feedback
+strict_expressions: true
+actions:
+  - {id: sort, python_import: feedback.sort}
+  - {id: books, python_import: feedback.books}
+  - {id: prs, python_import: feedback.prs}
+  - {id: close, python_import: feedback.close}
+stages:
+  - name: sort
+    description: 戻し先 4 つの全部に、戻したものか、戻さない理由があるかを見る
+    python_action: {action_id: sort}
+  - name: books
+    description: 索引（kusaka-books）の main に、回と主張が入ったかを見る
+    run_after: [sort]
+    python_action: {action_id: books}
+  # Waits for the owner's merge or close on GitHub; nothing here merges.
+  - name: prs
+    description: kusaka-ai-skills・kusaka-brand の PR を、ユーザーが決めるのを待つ
+    run_after: [books]
+    polling_policy:
+      poll_tick_action: {action_id: prs}
+      condition: "payload.outputs.prs.waiting == ''"
+      max_attempts: 1  # look once and hand back; the owner may decide days later
+      waiting_instructions_template: "開いている PR をユーザーに見せて、ここで終える。マージも却下もユーザーが GitHub で行う。自分ではマージしない。決まったと聞いたら resume する"
+  - name: close
+    description: キットの一覧の 1 行と、戻した記録が main に入ったかを見る
+    run_after: [prs]
+    python_action: {action_id: close}

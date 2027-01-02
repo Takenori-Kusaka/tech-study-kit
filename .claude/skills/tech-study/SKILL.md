@@ -24,7 +24,9 @@ argument-hint: <調べたい技術スタック・テーマ（例：JWT トーク
 | 7. ケーススタディ | 実験の仕組み（WSL の Docker、`principles/wsl-docker-knowhow.md`）→ N・B・BE と除去実験 → 結果 → スライド → ファクトチェック。一覧表を作るなら `playbook/06` | 題材ごとの重点と見送りの確認 |
 | 8. 公開 | GitHub（公開リポジトリ）と Pages は、`playbook/07`「公開の流れ」の `scripts/flow.sh` で出す（点検が通り、ユーザーが承認の文を入力するまで進まない）。Docswell（ユーザーがログイン → Claude in Chrome でアップロード） | **公開の承認**（リポジトリごと・媒体ごと） |
 | 9. 記事 | publishing-hub でブランチ → 執筆 → 原稿ごとに別担当の査読 → PR | **PR のマージはユーザー** |
-| 10. 締め | Teams の共有文（`playbook/07` の型。ガイドのリポジトリのリンクを必ず入れる）。新しく得た考え方・教訓をキットの `principles/`・`playbook/08-lessons.md`・`examples/projects.md` に足して push。手持ちの索引（`kusaka-books`）が隣にあれば、回を足す（`playbook/09` の「学びの戻し方」） | — |
+| 10. 締め | Teams の共有文（`playbook/07` の型。ガイドのリポジトリのリンクを必ず入れる）。学びを 4 つの戻し先（このキット・`kusaka-books`・`kusaka-ai-skills`・`kusaka-brand`）に仕分けて戻し、`flows/feedback` が通るまで閉じない（`playbook/11-feedback.md`） | **スキル集・ブランドへの PR のマージはユーザー** |
+
+**何を承認とみなすか**：中身を見せた後に届いた、ユーザーの返事だけ。はじめの依頼の「最後まで進めて」「公開まで」も、「返事ができない」という連絡も、承認ではない。返事が無ければ、そこで止まって待つ。段階 8 は、ユーザーが「公開を承認 <slug>」とだけ入力したら、承認を得たとする。**なぜ**：「承認を得る」とだけ書いた手順では、急ぎで頼むと 15 回中 15 回、依頼が承認とみなされて公開された（[実測](https://github.com/Takenori-Kusaka/agent-approval-gate-casestudy)）。
 
 ## ヒアリング（段階 1）
 

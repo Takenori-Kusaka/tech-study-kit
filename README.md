@@ -31,12 +31,13 @@ Claude Code で `/tech-study <調べたい技術スタック・テーマ>`（例
 
 ## 構成
 
-- [playbook/](playbook/) — 手順書（00 全体像 → 08 教訓）。**ここが正本**
+- [playbook/](playbook/) — 手順書（00 全体像 → 11 学びを戻す）。**ここが正本**
 - [prompts/](prompts/) — サブエージェントに渡す指示の雛形（調査・ファクトチェック・専門家レビュー・列の自己レビュー・判定の点検・記事の執筆・読み手のペルソナ）
 - [.claude/skills/tech-study/SKILL.md](.claude/skills/tech-study/SKILL.md) — `/tech-study` スキル（段階と関門、ヒアリングの進め方、brief・plan の型）
 - [CLAUDE.md](CLAUDE.md) — 作業ディレクトリとしての約束
 - [principles/](principles/) — ベースとなる考え方（調査・ガイドの設計・ケーススタディ・検証の指針・WSL と Docker のノウハウ・進め方）
 - [flows/publish/](flows/publish/) — 点検 → 承認 → 公開の流れ（Lightflow。動かし方は [playbook/07](playbook/07-publish.md)）。`scripts/flow.sh` で動かす
+- [flows/feedback/](flows/feedback/) — 学びを 4 つの戻し先へ戻したかを確かめる流れ（[playbook/11](playbook/11-feedback.md)）
 - `scripts/install-skill.sh` — キットの外でも `/tech-study` を使いたいときだけ
 - [examples/projects.md](examples/projects.md) — これまでの成果物と、それぞれで学んだこと
 

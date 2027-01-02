@@ -1,0 +1,10 @@
+{
+ "repos": ["agent-approval-gate-casestudy"],
+ "targets": {
+  "tech-study-kit": {"returned": ["playbook/11-feedback.md", "playbook/08-lessons.md", ".claude/skills/tech-study/SKILL.md"]},
+  "kusaka-books": {"returned": ["approval-01", "approval-02", "approval-03", "approval-04", "approval-05"]},
+  "kusaka-ai-skills": {"returned": [33]},
+  "kusaka-brand": {"none": "見た目・語調・図の作法に関わる学びが、この回には無かった。記事 4 本の査読の指摘も見て、どれも文章の決まりの範囲だった"}
+ },
+ "caught": []
+}
