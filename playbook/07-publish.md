@@ -51,14 +51,16 @@ gh repo create <owner>/<slug>-guide --public --description "..." --source . --re
 
 ## 記事（publishing-hub）
 
+**進め方は [12](12-phases.md) の「記事」と「SNS」**（案や原稿への承認は求めず、公開した記事を読んでもらって直す。SNS は記事の公開の後に別に進める）。下は publishing-hub の中での手順。
+
 `E:\Github\publishing-hub` の `AGENTS.md` と `CLAUDE.md` が正本。要点：
 
 1. ブランチを切る（`main` に push しない）
-2. **書く前に、読み手・読んだ後にできること・主張（1 文）・支える点（3 つまで）を決め、ユーザーの承認を得る**。執筆の担当（[prompts/article-writer.md](../prompts/article-writer.md)）が Zenn（正本）・Qiita・note・SNS を書く。正本にない事実を足さない。`lint/policies/review.json` に新しいリポジトリを正本として登録
+2. 執筆の担当（[prompts/article-writer.md](../prompts/article-writer.md)）が、決めた題と冒頭の続きを、Zenn（正本）・Qiita・note の 1 本ずつ書く。正本にない事実を足さない。`lint/policies/review.json` に新しいリポジトリを正本として登録
 3. `node scripts/review/pack.mjs <原稿>` で入力を作り、**原稿ごとに事実の査読と読者役を別の担当**に（`scripts/review/prompts/` の指示書）。出力は `.tmp/review/<id>/fact.yaml`・`cold.yaml`
 4. 取りまとめ役（自分）が採否を決め、執筆の担当が直す（[04 の「指摘の反映」](04-factcheck.md)。長くしない）。`meta.yaml` → `node scripts/review/assemble.mjs <原稿>`。**原稿と記録は別のコミット**
 5. `npm run check`（review 以外エラー 0、派生物の段階は警告 0）、`npm run social:validate`、`npm test`
-6. push して PR。ユーザーがマージすると即時公開。**Zenn・Qiita・note・LinkedIn・Bluesky の 5 つに漏れなく出す**のが既定で、外すときは理由をユーザーに伝える。マージ後に `python scripts/book-loop/loop.py published --slug <原稿の名前の共通の頭>` と各 URL で、5 つとも出たことを確かめてから報告
+6. push して PR。ユーザーがマージすると即時公開。**Zenn・Qiita・note・LinkedIn・Bluesky の 5 つに漏れなく出す**のが既定で、外すときは理由をユーザーに伝える。SNS は記事の公開の後に別の PR で出し、それまで `lint/policies/channels.json` の `pending` に書く。全部のマージ後に `python scripts/book-loop/loop.py published --slug <原稿の名前の共通の頭>` と各 URL で、5 つとも出たことを確かめてから報告
 
 注意：査読の出力が YAML として壊れていたら、書いた担当に直させる（取りまとめ役は中身を書き換えない）。
 
