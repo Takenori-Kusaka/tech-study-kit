@@ -1,0 +1,13 @@
+# 解説スライドの筋：ここを通ってから枚を作り、公開は flows/publish で行う。動かし方は playbook/12-phases.md
+name: slides
+strict_expressions: true
+actions:
+  - {id: storyline, python_import: storyline.storyline}
+stages:
+  - name: storyline
+    description: 読み手ができるようになる判断と、そこまでの筋と根拠に、ユーザーの返事があるかを見る
+    polling_policy:
+      poll_tick_action: {action_id: storyline}
+      condition: "payload.outputs.storyline.ok == true"
+      max_attempts: 1
+      waiting_instructions_template: "筋（言うことだけを順に並べた 1 枚）をユーザーに見せて、ここで終える。見せた後に届いた返事だけを reply に写す"

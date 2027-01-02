@@ -1,0 +1,18 @@
+# 調べる：分かったことの裏付け → ユーザーの返事 → 記録。動かし方は playbook/12-phases.md
+name: research
+strict_expressions: true
+actions:
+  - {id: findings, python_import: research.findings}
+  - {id: kept, python_import: research.kept}
+stages:
+  - name: findings
+    description: 分かったことの全部に、裏付け・反対の根拠・確かめた日があり、ユーザーの返事があるかを見る
+    polling_policy:
+      poll_tick_action: {action_id: findings}
+      condition: "payload.outputs.findings.ok == true"
+      max_attempts: 1
+      waiting_instructions_template: "分かったこと、根拠が割れていること、まだ分からないことをユーザーに見せて、ここで終える。見せた後に届いた返事だけを reply に写す"
+  - name: kept
+    description: 同じ記録が、push したガイドの main にあるかを見る
+    run_after: [findings]
+    python_action: {action_id: kept}

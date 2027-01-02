@@ -1,0 +1,23 @@
+# 測る：パターンの一覧 → ユーザーの返事 → 全パターンの結果 → 記録。記事とは別に進める。動かし方は playbook/12-phases.md
+name: measure
+strict_expressions: true
+actions:
+  - {id: patterns, python_import: measure.patterns}
+  - {id: results, python_import: measure.results}
+  - {id: kept, python_import: measure.kept}
+stages:
+  - name: patterns
+    description: 測る組み合わせの一覧に、ユーザーの返事があるかを見る
+    polling_policy:
+      poll_tick_action: {action_id: patterns}
+      condition: "payload.outputs.patterns.ok == true"
+      max_attempts: 1
+      waiting_instructions_template: "全部の組み合わせ、測らないものとその理由、回数と費用の見積もりをユーザーに見せて、ここで終える。見せた後に届いた返事だけを reply に写す"
+  - name: results
+    description: 測ると決めたパターンの全部に、回数と結果があるかを見る
+    run_after: [patterns]
+    python_action: {action_id: results}
+  - name: kept
+    description: 効かなかった結果と、測らなかったものも、push した記録にあるかを見る
+    run_after: [results]
+    python_action: {action_id: kept}

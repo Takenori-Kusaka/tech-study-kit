@@ -1,0 +1,43 @@
+# 記事を書く・書き直す：題材と入口 → 査読 → マージ → 公開の確認 → 公開した記事を読んだユーザーの言葉。動かし方は playbook/12-phases.md
+name: article
+strict_expressions: true
+actions:
+  - {id: entry, python_import: article.entry}
+  - {id: review, python_import: article.review}
+  - {id: reader, python_import: article.reader}
+  - {id: merge, python_import: article.merge}
+  - {id: live, python_import: article.live}
+stages:
+  - name: entry
+    description: 伝えたいことを 3 問で絞った跡と、サイトごとの題・冒頭がそろっているかを見る
+    python_action: {action_id: entry}
+  - name: review
+    description: 事実・初見・編集の査読と、機械の検査が、今の原稿の版で通ったかを見る
+    run_after: [entry]
+    python_action: {action_id: review}
+  # Waits for the owner's merge on GitHub; nothing here merges.
+  - name: merge
+    description: 査読した版のまま、マージされたかを見る
+    run_after: [review]
+    polling_policy:
+      poll_tick_action: {action_id: merge}
+      condition: "payload.outputs.merge.merged == true"
+      max_attempts: 1
+      waiting_instructions_template: "PR の URL を伝えて、ここで終える。原稿への承認は求めない。自分ではマージしない。マージしたと聞いたら resume する"
+  - name: live
+    description: 出すと決めた媒体の全部に出たかを見る
+    run_after: [merge]
+    polling_policy:
+      poll_tick_action: {action_id: live}
+      condition: "payload.outputs.live.waiting == ''"
+      max_attempts: 1
+      waiting_instructions_template: "まだ出ていない媒体がある。理由を調べてユーザーに伝え、時間を置いて resume する"
+  # The owner can only judge the published page, so nothing before this stage asks for an opinion.
+  - name: reader
+    description: 公開した記事を読んだユーザーの言葉があるかを見る
+    run_after: [live]
+    polling_policy:
+      poll_tick_action: {action_id: reader}
+      condition: "payload.outputs.reader.ok == true"
+      max_attempts: 1
+      waiting_instructions_template: "公開した URL を渡して、ここで終える。届いた言葉をそのまま read_reply に写し、article-write の entry-examples.md にも足す。直すときは、原因（中身・入口・本文）を見分けて直し、read_reply を消して rewind --from_stage=entry"
